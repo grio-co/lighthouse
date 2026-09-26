@@ -14,6 +14,122 @@
 
 </div>
 
+## What's different in this fork
+
+Lighthouse is a fork of [containrrr/watchtower](https://github.com/containrrr/watchtower).
+This section is the short answer to "what did the fork change?"; the details live in
+[CHANGELOG.md](CHANGELOG.md) and the linked docs.
+
+**Compared against:** upstream `main` at
+[`ca0e86e`](https://github.com/containrrr/watchtower/commit/ca0e86e824ec05389ab972ea97d04d4bf0476e90)
+("Add maintenance notice to README", 2025-12-17, the last upstream commit). The fork's
+`main` is **27 commits ahead** of it (18 changes plus 9 merges) and 0 behind:
+157 files changed, roughly 9,400 lines added and 450 removed. The other 25 branches in
+this fork (`dependabot/*`, `feat/*`, `fix/*`, `gh-pages`, …) are inherited from upstream
+unchanged; all fork work is on `main`.
+
+### Identity and drop-in compatibility
+- Renamed the project to Lighthouse: Go module path (`github.com/grioghar/lighthouse`),
+  binary, image, command name, startup banner, notification sender/title, Dockerfiles,
+  Compose, goreleaser and CI. New logo and favicons under `assets/`; `NOTICE.md` and a
+  README tribute keep the Apache-2.0 attribution to Watchtower's authors and
+  CenturyLink Labs.
+- Nothing breaks for Watchtower users: `LIGHTHOUSE_*` environment variables fall back to
+  `WATCHTOWER_*`, `lighthouse.*` labels fall back to `com.centurylinklabs.watchtower.*`
+  (the new form wins if both are set), images carry both identity labels, and the
+  Prometheus metrics keep their `watchtower_*` names so dashboards keep working.
+
+### Security hardening
+- Registry digest client no longer disables TLS verification (it used to trust any
+  certificate while sending registry credentials), and reuses one HTTP transport per scan.
+- HTTP API: constant-time token comparison, a dedicated `ServeMux` with read/write/idle
+  timeouts, a bounded request body on the update endpoint, and a properly closed
+  registry-auth response body.
+- Web console (below): CSRF double-submit tokens on cookie-authenticated writes, per-IP
+  login rate limiting with a bounded key map, session signing keys derived from the API
+  token so rotating the token invalidates sessions, `Secure`/`SameSite` mirrored on
+  cookie clears, and the live log stream gated to info level so trace-level secrets
+  never reach the browser.
+- Removed a 20 MB build binary (`oryxBuildBinary`) that had been committed at the repo
+  root. `docker/docker` bumped v24 → v25 to clear GO-2025-3829.
+
+### Docker compatibility
+- Negotiates the Docker API version with the daemon instead of pinning 1.25 (which
+  modern daemons reject with "client version 1.25 is too old"); default minimum raised
+  to 1.40.
+- A root `Dockerfile`, so `docker build https://github.com/grioghar/lighthouse.git` and a
+  Compose `build:` stanza work without naming a Dockerfile path.
+
+### Health-gated updates with rollback
+- `--health-gated` / `--health-timeout` (default 60s): after recreating a container,
+  wait for its Docker `HEALTHCHECK` to pass (or, without one, for it to stay running
+  without crash-looping). If it does not, stop it, recreate it from the previous image
+  and report the update as failed so the old image is not cleaned up.
+
+### Web administration console and JSON API (v1.2)
+- Opt-in `--web` (`--web-address`, default `:8080`): a server-rendered dashboard (Go
+  templates + embedded htmx, no Node build) with status cards, the watched-container
+  table, a live log over SSE, recent scan history, and "Scan now" / per-container
+  "Update" buttons. Sign in with the existing `--http-api-token`, exchanged for a signed
+  session cookie (`--session-secret`); optional TLS via `--tls-cert` / `--tls-key`.
+- `/api/v1` (cookie or bearer auth): `status`, `containers`, `sessions`, `config`
+  (secrets redacted), `settings`, `scan`, `containers/{id}/update`, `events` (SSE).
+- A runtime settings store (cleanup, monitor-only, no-restart, no-pull, lifecycle hooks,
+  rolling restart, health gating) editable from the dashboard, applied on the next scan
+  and optionally persisted with `--config-file`.
+
+### Proxmox VE guests
+- New `lighthouse proxmox` subcommand driving `pvesh`/`pct` on a node (locally or over
+  ssh), with `--mode oci` (compare an OCI-derived LXC's installed manifest digest to the
+  registry), `recreate` (also pull the newer image; never rebuilds the guest
+  unattended) and `packages` (run the guest's package manager). Dry-run by default.
+- Handles what Proxmox actually does: `oci-registry-pull` writes to the template cache
+  and returns a task to wait on, the image reference is recorded as a guest tag because
+  Proxmox keeps no guest-to-image link, and multi-arch tags are resolved to the node's
+  platform manifest so guests are not reported as permanently outdated.
+
+### Modular update providers and the fleet agent
+- The update model is now a `Provider` interface (`pkg/update`) with an engine that
+  splits **check** from **apply**: a check never installs, removes, restarts or
+  recreates anything. Providers under `pkg/providers`: `docker-images`, `oci-images`,
+  `lxc-packages`, `host-packages`, and the opt-in `docker-packages`.
+- `lighthouse agent` runs every enabled provider on one schedule; `lighthouse providers`
+  shows what is reachable from here and why. The existing `lighthouse` and
+  `lighthouse proxmox` commands are unchanged.
+- `pkg/pkgmgr` detects and drives apt, dnf, yum, apk, zypper and pacman in one round
+  trip per target, keeps exit codes separate from errors (`dnf check-update` exits 100
+  when updates exist), and flags a stale index when `apt-get update` "succeeds" with a
+  warning. `pkg/execx` composes local, ssh and in-guest command runners; `pkg/hostenv`
+  detects docker / lxc / oci-lxc / k8s / bare and refuses impossible setups at startup.
+- The hypervisor is never rebooted: pending reboots (including kernel upgrades) are
+  reported and left to a human, and host upgrades are serialised.
+- Deployment recipes: `dockerfiles/Dockerfile.agent` (Alpine, with an ssh client),
+  `deploy/docker/compose.agent.yml`, `deploy/lxc/` (systemd unit + installer) and
+  `deploy/oci/` (image for `oci-registry-pull`). See [docs/fleet-updates.md](docs/fleet-updates.md).
+
+### Toolchain, CI and docs
+- Go 1.20 → 1.25, `golang.org/x/net` and friends updated, stdlib `context` instead of
+  the deprecated `x/net/context`, and migration off Docker API types deprecated in v25.
+- GitHub Actions: `checkout` v5, `setup-go` v5, `codecov-action` v5, Node 24 runtime,
+  staticcheck 2026.1. Release workflows skip image publishing when registry secrets are
+  absent, so tagging a release on a fork no longer fails.
+- `CHANGELOG.md` (Keep a Changelog), new flags documented in `docs/arguments.md`, and
+  `deploy/oci/README.md`.
+
+### Notable commits
+- `e09b06b` security: harden HTTP API + registry client, remove committed build binary
+- `0041105` rebrand: watchtower -> lighthouse (compatible) + new logo + attribution
+- `05d85aa` fix(docker): negotiate API version + add root Dockerfile
+- `e25a515` feat: health-gated rollback + Go 1.25 toolchain + Node-24 Actions
+- `f50f12f` docs+ci: v1.0.1 changelog, Watchtower tribute, fork-safe release workflows
+- `b4d1027` feat(web): add API-driven web administration interface
+- `0398137` feat(web): runtime config console + CSRF/rate-limit/TLS hardening (v1.2)
+- `f35219e` security: bind sessions to the API token, CSRF-protect logout, harden limiter
+- `d3e37dc` feat(proxmox): keep Proxmox VE guests up to date
+- `13d2938` fix(proxmox): compare the platform manifest, and record the installed digest
+- `baaa913` feat: modular update providers for packages, guests, images and the node
+- `f7ec02b` fix(pkgmgr): detect a failed apt refresh, which exits zero
+
 ## 🔦 From the Watchtower to the Lighthouse
 
 Lighthouse exists because of [**Watchtower**](https://github.com/containrrr/watchtower).
