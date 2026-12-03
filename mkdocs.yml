@@ -37,6 +37,7 @@ markdown_extensions:
 nav:
    - 'Home': 'index.md'
    - 'Introduction': 'introduction.md'
+   - 'Positioning': 'POSITIONING.md'
    - 'Usage overview': 'usage-overview.md'
    - 'Arguments': 'arguments.md'
    - 'Notifications': 'notifications.md'
