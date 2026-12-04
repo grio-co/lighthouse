@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/grioghar/lighthouse/pkg/execx"
 	"github.com/grioghar/lighthouse/pkg/pkgmgr"
@@ -17,11 +18,15 @@ type fake struct {
 	// failOn makes any command containing this substring exit non-zero, for
 	// exercising the paths that must survive a partial failure.
 	failOn string
+	// overrides records the per-command timeout override each call carried.
+	overrides []time.Duration
 }
 
-func (f *fake) Run(_ context.Context, name string, args ...string) (execx.Result, error) {
+func (f *fake) Run(ctx context.Context, name string, args ...string) (execx.Result, error) {
 	line := name + " " + strings.Join(args, " ")
 	f.calls = append(f.calls, line)
+	d, _ := execx.TimeoutFrom(ctx)
+	f.overrides = append(f.overrides, d)
 	keys := make([]string, 0, len(f.replies))
 	for k := range f.replies {
 		keys = append(keys, k)
@@ -254,5 +259,45 @@ func TestSuccessfulRefreshIsNotFlagged(t *testing.T) {
 	res := h.Check(context.Background(), hostTarget())
 	if strings.Contains(res.Detail, "stale") {
 		t.Fatalf("a healthy refresh must not be flagged: %q", res.Detail)
+	}
+}
+
+func TestApplyTimeoutCoversOnlyTheUpgrade(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opt  time.Duration
+		want time.Duration
+	}{
+		{"default", 0, execx.DefaultApplyTimeout},
+		{"configured", 45 * time.Minute, 45 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fake{replies: map[string]string{
+				"command -v apt-get":       "apt\n",
+				"dist-upgrade 2>/dev/null": "Inst curl [1] (2 Debian [amd64])\n",
+			}}
+			h, err := NewHost(f, "pve1", Options{ApplyTimeout: tc.opt})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.Apply(context.Background(), hostTarget())
+
+			upgrades := 0
+			for i, c := range f.calls {
+				isUpgrade := strings.Contains(c, "-y") && strings.Contains(c, "dist-upgrade")
+				switch {
+				case isUpgrade:
+					upgrades++
+					if f.overrides[i] != tc.want {
+						t.Fatalf("upgrade ran with override %v, want %v", f.overrides[i], tc.want)
+					}
+				case f.overrides[i] != 0:
+					t.Fatalf("only the upgrade may get the long bound; %q carried %v", c, f.overrides[i])
+				}
+			}
+			if upgrades != 1 {
+				t.Fatalf("expected exactly one upgrade command, saw %d in %q", upgrades, f.calls)
+			}
+		})
 	}
 }
