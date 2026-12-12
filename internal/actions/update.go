@@ -378,7 +378,7 @@ func restorePrevious(client container.Client, c types.Container, replacement typ
 	}
 
 	clog.Warnf("Rolled back to the previous image %s", c.SafeImageID().ShortID())
-	return fmt.Errorf("container %q %w; rolled back to the previous image %s", c.Name(), cause, c.SafeImageID().ShortID())
+	return fmt.Errorf("container %q %w; %w to the previous image %s", c.Name(), cause, types.ErrRolledBack, c.SafeImageID().ShortID())
 }
 
 // rejectedImages remembers, by container name, the image that was last rolled
