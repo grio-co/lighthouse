@@ -174,9 +174,9 @@ expect_mac "MAC after rollback"
 expect_no_leftovers
 
 log "an update that can't start is undone"
-# Repeated, because an engine may release the failed container's port too late
-# for the old one to start at the first attempt, but doesn't always.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+# Repeated, because Podman often keeps the failed container's port reserved for
+# up to two minutes, but not always. See startAgain in pkg/container/client.go.
+for _ in 1 2 3; do
   publish_newer 4 'ENTRYPOINT ["/does-not-exist"]'
   lighthouse || true
   expect "container ID" "$before" "$(field '{{.Id}}')"

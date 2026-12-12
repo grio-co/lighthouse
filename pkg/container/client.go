@@ -322,24 +322,37 @@ func (client dockerClient) RestoreContainer(c t.Container, replacement t.Contain
 	return client.startAgain(c)
 }
 
-// startAgainDelays are the pauses between attempts to start a previous
-// container again.
-var startAgainDelays = []time.Duration{
-	500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second,
-}
+// startAgainTimeout is how long startAgain keeps trying. It has to be longer
+// than two minutes because of Podman: when a container's command can't be
+// started, its API service doesn't close the sockets that reserve the host
+// ports. They stay open until Go's garbage collector closes them, and it runs
+// at least every two minutes.
+var (
+	startAgainTimeout  = 3 * time.Minute
+	startAgainInterval = 2 * time.Second
+)
 
 // startAgain starts a container that was stopped for an update. It is the last
-// chance to keep the service up, so it doesn't give up on the first error: an
-// engine can take a moment to release the ports of the container that was just
-// removed. Starting a container that already runs succeeds without effect.
+// chance to keep the service up, so it doesn't give up on the first error: the
+// ports of the container that was just removed may still be taken. Starting a
+// container that already runs succeeds without effect.
 func (client dockerClient) startAgain(c t.Container) error {
-	for attempt := 0; ; attempt++ {
+	began := time.Now()
+	for attempt := 1; ; attempt++ {
 		err := client.api.ContainerStart(context.Background(), string(c.ID()), container.StartOptions{})
-		if err == nil || attempt == len(startAgainDelays) {
+		if err == nil {
+			if attempt > 1 {
+				log.Infof("Started %s again after %s", c.Name(), time.Since(began).Round(time.Second))
+			}
+			return nil
+		}
+		if time.Since(began) >= startAgainTimeout {
 			return err
 		}
-		log.WithError(err).Warnf("Could not start %s again yet, retrying in %s", c.Name(), startAgainDelays[attempt])
-		time.Sleep(startAgainDelays[attempt])
+		if attempt == 1 {
+			log.WithError(err).Warnf("Could not start %s again yet, retrying for up to %s", c.Name(), startAgainTimeout)
+		}
+		time.Sleep(startAgainInterval)
 	}
 }
 

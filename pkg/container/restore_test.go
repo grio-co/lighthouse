@@ -17,9 +17,9 @@ import (
 // start it the given number of times.
 func restoreWithFailures(t *testing.T, failures int) (starts int, err error) {
 	t.Helper()
-	original := startAgainDelays
-	startAgainDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
-	defer func() { startAgainDelays = original }()
+	timeout, interval := startAgainTimeout, startAgainInterval
+	startAgainTimeout, startAgainInterval = 200*time.Millisecond, 10*time.Millisecond
+	defer func() { startAgainTimeout, startAgainInterval = timeout, interval }()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/start") {
@@ -52,7 +52,7 @@ func TestRestoreContainerRetriesStart(t *testing.T) {
 }
 
 func TestRestoreContainerReportsLastingFailure(t *testing.T) {
-	starts, err := restoreWithFailures(t, 100)
+	starts, err := restoreWithFailures(t, 1000)
 	assert.ErrorContains(t, err, "address already in use")
-	assert.Equal(t, 4, starts)
+	assert.Greater(t, starts, 1)
 }
