@@ -88,11 +88,13 @@ publish() {
   [ "$ENGINE" = podman ] && format=(--format docker)
   printf 'FROM %s\nLABEL rev=%s\n%b\nCMD ["sh","-c","trap exit TERM; while :; do sleep 1; done"]\n' \
     "$busybox_ref" "$rev" "$extra" | e build -q ${format[@]+"${format[@]}"} -t "$APP:latest" - >/dev/null
-  local try
+  local try output
   for try in 1 2 3 4 5; do
-    if e push "$APP:latest" >/dev/null 2>&1; then return; fi
+    if output=$(e push "$APP:latest" 2>&1); then return; fi
+    printf 'push attempt %s failed: %s\n' "$try" "$output"
     sleep "$try"
   done
+  e logs --tail 20 registry 2>&1 || true
   fail "could not push $APP:latest rev $rev"
 }
 
