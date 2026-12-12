@@ -26,6 +26,8 @@ type TestData struct {
 	Health t.HealthState
 	// NewestImage is the image ID IsContainerStale reports as available.
 	NewestImage t.ImageID
+	// ProbeResults are returned by ProbeContainer in turn; the last one stays.
+	ProbeResults []error
 	// StartError is returned by StartContainer.
 	StartError error
 	// RolledBackCount counts RestoreContainer calls (i.e. rollbacks).
@@ -88,6 +90,18 @@ func (client MockClient) DiscardContainer(_ t.Container) error {
 // GetContainerHealth is a mock method returning the health configured in TestData
 func (client MockClient) GetContainerHealth(_ t.ContainerID) (t.HealthState, error) {
 	return client.TestData.Health, nil
+}
+
+// ProbeContainer is a mock method returning the next of the ProbeResults
+func (client MockClient) ProbeContainer(_ t.ContainerID, _ string) error {
+	results := client.TestData.ProbeResults
+	if len(results) == 0 {
+		return nil
+	}
+	if len(results) > 1 {
+		client.TestData.ProbeResults = results[1:]
+	}
+	return results[0]
 }
 
 // RenameContainer is a mock method

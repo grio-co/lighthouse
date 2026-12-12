@@ -22,6 +22,9 @@ const (
 	preUpdateTimeoutLabel  = "lighthouse.lifecycle.pre-update-timeout"
 	postUpdateTimeoutLabel = "lighthouse.lifecycle.post-update-timeout"
 
+	// probeLabel is new in Lighthouse and has no watchtower equivalent.
+	probeLabel = "lighthouse.probe"
+
 	// Legacy identity label inherited from watchtower. Kept separate because it
 	// has no namespaced suffix.
 	watchtowerLabel = "com.centurylinklabs.watchtower"
@@ -65,6 +68,13 @@ func (c Container) GetLifecyclePreUpdateCommand() string {
 // GetLifecyclePostUpdateCommand returns the post-update command set in the container metadata or an empty string
 func (c Container) GetLifecyclePostUpdateCommand() string {
 	return c.getLabelValueOrEmpty(postUpdateLabel)
+}
+
+// Probe returns the address that must answer after an update, such as
+// http://:8080/health, or an empty string. Without a host it means the
+// container itself.
+func (c Container) Probe() string {
+	return c.getLabelValueOrEmpty(probeLabel)
 }
 
 // ContainsWatchtowerLabel takes a map of labels and values and tells
