@@ -1,8 +1,10 @@
-Watchtower supports private Docker image registries. In many cases, accessing a private registry
-requires a valid username and password (i.e., _credentials_). In order to operate in such an
-environment, watchtower needs to know the credentials to access the registry. 
+# Private registries
 
-The credentials can be provided to watchtower in a configuration file called `config.json`.
+Lighthouse supports private Docker image registries. In many cases, accessing a private registry
+requires a valid username and password (i.e., _credentials_). In order to operate in such an
+environment, Lighthouse needs to know the credentials to access the registry. 
+
+The credentials can be provided to Lighthouse in a configuration file called `config.json`.
 There are two ways to generate this configuration file:
 
 *   The configuration file can be created manually.
@@ -29,10 +31,10 @@ password `auth` string:
     To access private repositories on Docker Hub,
     `<REGISTRY_NAME>` should be `https://index.docker.io/v1/`.
     In this special case, the registry domain does not have to be specified
-    in `docker run` or `docker-compose`. Like Docker, Watchtower will use the
+    in `docker run` or `docker-compose`. Like Docker, Lighthouse will use the
     Docker Hub registry and its credentials when no registry domain is specified.
     
-    <sub>Watchtower will recognize credentials with `<REGISTRY_NAME>` `index.docker.io`,
+    <sub>Lighthouse will recognize credentials with `<REGISTRY_NAME>` `index.docker.io`,
     but the Docker CLI will not.</sub>
 
 !!! important "Using a private registry on a local host"
@@ -55,37 +57,36 @@ echo -n 'username:password' | base64
 
 !!! info "Username and Password for GCloud"
     For gcloud, we'll use `_json_key` as our username and the content of `gcloudauth.json` as the password.
-    ```
-    bash echo -n "_json_key:$(cat gcloudauth.json)" | base64 -w0
+    ```bash
+    echo -n "_json_key:$(cat gcloudauth.json)" | base64 -w0
     ```
 
-When the watchtower Docker container is started, the created configuration file
+When the Lighthouse Docker container is started, the created configuration file
 (`<PATH>/config.json` in this example) needs to be passed to the container:
 
 ```bash
-docker run [...] -v <PATH>/config.json:/config.json containrrr/watchtower
+docker run [...] -v <PATH>/config.json:/config.json ghcr.io/grio-co/lighthouse
 ```
 
 ### Share the Docker configuration file
 
 To pull an image from a private registry, `docker login` needs to be called first, to get access
 to the registry. The provided credentials are stored in a configuration file called `<PATH_TO_HOME_DIR>/.docker/config.json`.
-This configuration file can be directly used by watchtower. In this case, the creation of an
+This configuration file can be directly used by Lighthouse. In this case, the creation of an
 additional configuration file is not necessary.
 
-When the Docker container is started, pass the configuration file to watchtower:
+When the Docker container is started, pass the configuration file to Lighthouse:
 
 ```bash
-docker run [...] -v <PATH_TO_HOME_DIR>/.docker/config.json:/config.json containrrr/watchtower
+docker run [...] -v <PATH_TO_HOME_DIR>/.docker/config.json:/config.json ghcr.io/grio-co/lighthouse
 ```
 
-When creating the watchtower container via docker-compose, use the following lines:
+When creating the Lighthouse container via docker-compose, use the following lines:
 
 ```yaml
-version: "3.4"
 services:
-  watchtower:
-    image: containrrr/watchtower:latest
+  lighthouse:
+    image: ghcr.io/grio-co/lighthouse
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - <PATH_TO_HOME_DIR>/.docker/config.json:/config.json
@@ -93,52 +94,38 @@ services:
 ```
 
 #### Docker Config path
-By default, watchtower will look for the `config.json` file in `/`, but this can be changed by setting the `DOCKER_CONFIG` environment variable to the directory path where your config is located. This is useful for setups where the config.json file is changed while the watchtower instance is running, as the changes will not be picked up for a mounted file if the inode changes.
+By default, Lighthouse will look for the `config.json` file in `/`, but this can be changed by setting the `DOCKER_CONFIG` environment variable to the directory path where your config is located. This is useful for setups where the config.json file is changed while the Lighthouse instance is running, as the changes will not be picked up for a mounted file if the inode changes.
 Example usage:
 
 ```yaml
-version: "3.4"
-
 services: 
-  watchtower:
-    image: containrrr/watchtower
+  lighthouse:
+    image: ghcr.io/grio-co/lighthouse
     environment:
         DOCKER_CONFIG: /config
     volumes:
-      - /etc/watchtower/config/:/config/
+      - /etc/lighthouse/config/:/config/
       - /var/run/docker.sock:/var/run/docker.sock
 ```
 
 ## Credential helpers
 Some private Docker registries (the most prominent probably being AWS ECR) use non-standard ways of authentication.
-To be able to use this together with watchtower, we need to use a credential helper.
+To be able to use this together with Lighthouse, we need to use a credential helper.
 
-To keep the image size small we've decided to not include any helpers in the watchtower image, instead we'll put the
+To keep the image size small we've decided to not include any helpers in the Lighthouse image, instead we'll put the
 helper in a separate container and mount it using volumes.
 
 ### Example
 Example implementation for use with [amazon-ecr-credential-helper](https://github.com/awslabs/amazon-ecr-credential-helper):
 
 Use the dockerfile below to build the [amazon-ecr-credential-helper](https://github.com/awslabs/amazon-ecr-credential-helper),
-in a volume that may be mounted onto your watchtower container.
+in a volume that may be mounted onto your Lighthouse container.
 
 1.  Create the Dockerfile (contents below):
     ```Dockerfile
-    FROM golang:1.20
-    
-    ENV GO111MODULE off
-    ENV CGO_ENABLED 0
-    ENV REPO github.com/awslabs/amazon-ecr-credential-helper/ecr-login/cli/docker-credential-ecr-login
-    
-    RUN go get -u $REPO
-    
-    RUN rm /go/bin/docker-credential-ecr-login
-    
-    RUN go build \
-     -o /go/bin/docker-credential-ecr-login \
-     /go/src/$REPO
-    
-    WORKDIR /go/bin/
+    FROM golang:1.27-alpine
+    ENV CGO_ENABLED=0
+    RUN go install github.com/awslabs/amazon-ecr-credential-helper/ecr-login/cli/docker-credential-ecr-login@latest
     ```
 
 2.  Use the following commands to build the aws-ecr-dock-cred-helper and store it's output in a volume:
@@ -173,12 +160,11 @@ in a volume that may be mounted onto your watchtower container.
 
 4.  Create a docker-compose file (as an example) to help launch the container:
     ```yaml
-    version: "3.4"
     services:
      # Check for new images and restart things if a new image exists
      # for any of our containers.
-     watchtower:
-       image: containrrr/watchtower:latest
+     lighthouse:
+       image: ghcr.io/grio-co/lighthouse
        volumes:
          - /var/run/docker.sock:/var/run/docker.sock
          - .docker/config.json:/config.json
@@ -200,8 +186,7 @@ A few additional notes:
 2.  Note that "credsStore" : "ecr-login" is needed - and in theory if you have that you can remove the 
     credHelpers section
 
-3.  I have this running on an EC2 instance that has credentials assigned to it - so no keys are needed; however, 
-    you may need to include the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables as well.
+3.  On an EC2 instance that has credentials assigned to it, no keys are needed. Elsewhere you may need to include the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables as well.
 
 4.  An alternative to adding the various variables is to create a ~/.aws/config and ~/.aws/credentials files and 
     place the settings there, then mount the ~/.aws directory to / in the container.

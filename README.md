@@ -4,7 +4,7 @@
 
   # Lighthouse
 
-  A process for automating Docker container base image updates.
+  Unattended updates for a Proxmox and Docker homelab, with a way back when one goes wrong.
   <br/><br/>
 
   [![Apache-2.0 License](https://img.shields.io/github/license/grio-co/lighthouse.svg)](https://www.apache.org/licenses/LICENSE-2.0)
@@ -13,6 +13,61 @@
   [![Go Report Card](https://goreportcard.com/badge/github.com/grio-co/lighthouse/v2)](https://goreportcard.com/report/github.com/grio-co/lighthouse/v2)
 
 </div>
+
+> **Not released yet.** The images below are published with v2.0.0. Until then, build from source with
+> `docker build -t ghcr.io/grio-co/lighthouse https://github.com/grio-co/lighthouse.git`.
+
+## What it updates
+
+| | Update | If the update breaks it |
+|---|---|---|
+| Docker and Podman containers | A newer image | **Goes back to the old version by itself**, and tells you |
+| Proxmox LXC guests | Packages, after you turn it on | Tells you. Snapshots with automatic rollback are [being tested](https://github.com/grio-co/lighthouse/pull/18) |
+| Proxmox nodes and Linux hosts | Packages, after you turn it on | Tells you. Never reboots, never downgrades |
+
+Whether a container works is decided by its healthcheck, or by an HTTP or TCP address you choose.
+
+**Only running Docker?** [nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower) is the
+actively maintained Watchtower, and [What's Up Docker](https://github.com/getwud/wud) has a full web
+interface and rollback. Both are good choices. Lighthouse is for people who also run Proxmox.
+
+## Quick start
+
+See what would be updated, without changing a container:
+
+```bash
+docker run --rm \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/grio-co/lighthouse --run-once --monitor-only
+```
+
+Update every night at 4:00, and go back if a new version doesn't work:
+
+```bash
+docker run -d \
+  --name lighthouse \
+  --restart unless-stopped \
+  -e TZ=Europe/Amsterdam \
+  -e LIGHTHOUSE_SCHEDULE="0 0 4 * * *" \
+  -e LIGHTHOUSE_HEALTH_GATED=true \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/grio-co/lighthouse
+```
+
+On a Proxmox node, see what is outdated in its guests and on the node itself. Nothing changes without
+`--apply`:
+
+```bash
+lighthouse agent --node pve1
+```
+
+- [Quick start](docs/quick-start.md), with Docker Compose and choosing containers
+- [Coming from Watchtower](docs/migration.md): change the image, keep your settings and labels
+- [Proxmox and packages](docs/proxmox.md)
+- [Threat model](docs/threat-model.md): Lighthouse gets root on what it manages, so read this first
+- [All documentation](docs/index.md)
+
+Lighthouse is made for homelabs. Don't use it for anything a business depends on.
 
 ## 🔦 From the Watchtower to the Lighthouse
 
@@ -31,40 +86,7 @@ same Apache 2.0 license, with every original copyright and contributor credit pr
 To everyone who built and maintained Watchtower: **thank you.** We hope to be good
 stewards of what you made. 🙏
 
-> **Drop-in compatible.** Existing `WATCHTOWER_*` environment variables and
-> `com.centurylinklabs.watchtower.*` labels keep working unchanged, alongside the new
-> `LIGHTHOUSE_*` variables and `lighthouse.*` labels. Migrating is as simple as swapping
-> the image. See [NOTICE.md](NOTICE.md) for attribution and [CHANGELOG.md](CHANGELOG.md)
-> for what's changed.
-
-## Quick Start
-
-With Lighthouse you can update the running version of your containerized app simply by pushing a new image to the Docker Hub or your own image registry.
-
-Lighthouse will pull down your new image, gracefully shut down your existing container and restart it with the same options that were used when it was deployed initially. Run the Lighthouse container with the following command:
-
-```
-$ docker run --detach \
-    --name lighthouse \
-    --volume /var/run/docker.sock:/var/run/docker.sock \
-    grioghar/lighthouse
-```
-
-Lighthouse is intended to be used in homelabs, media centers, local dev environments, and similar. We do **not** recommend using Lighthouse in a commercial or production environment. If that is you, you should be looking into using Kubernetes. If that feels like too big a step for you, please look into solutions like [MicroK8s](https://microk8s.io/) and [k3s](https://k3s.io/) that take away a lot of the toil of running a Kubernetes cluster.
-
-### Migrating from Watchtower
-
-Lighthouse is drop-in compatible with Watchtower. You can keep your existing
-`WATCHTOWER_*` environment variables and `com.centurylinklabs.watchtower.*`
-labels — they are still honoured. New deployments can use the `LIGHTHOUSE_*`
-variables and `lighthouse.*` labels instead; when both are present, the
-`LIGHTHOUSE_*` / `lighthouse.*` form takes precedence.
-
-## Documentation
-
-The documentation in the [docs/](docs) directory is inherited from the upstream
-Watchtower project and is being updated for Lighthouse. Where the docs still say
-"watchtower", the Lighthouse-compatible names described above apply.
+See [NOTICE.md](NOTICE.md) for attribution and [CHANGELOG.md](CHANGELOG.md) for what changed since.
 
 ## Contributors
 

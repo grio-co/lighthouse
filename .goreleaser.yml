@@ -28,6 +28,7 @@ archives:
     files:
       - LICENSE.md
       - NOTICE.md
+      - deploy/lxc/* # the installer, see docs/proxmox.md
 
 checksum:
   name_template: checksums.txt

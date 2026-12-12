@@ -1,38 +1,31 @@
-By default, watchtower will monitor all containers running within the Docker daemon to which it is pointed (in most cases this
-will be the local Docker daemon, but you can override it with the `--host` option described in the next section). However, you
-can restrict watchtower to monitoring a subset of the running containers by specifying the container names as arguments when
-launching watchtower.
+# Settings
+
+Every setting can be given as an argument or as an environment variable. Variables that start with
+`LIGHTHOUSE_` also work with their old name, which starts with `WATCHTOWER_`. If both are set, the
+`LIGHTHOUSE_` one wins.
+
+Labels that start with `lighthouse.` also work as `com.centurylinklabs.watchtower.`, except
+`lighthouse.probe`, which is new.
+
+Lighthouse watches every running container. To limit it to some of them, name them at the end:
 
 ```bash
-$ docker run -d \
-    --name watchtower \
-    -v /var/run/docker.sock:/var/run/docker.sock \
-    containrrr/watchtower \
-    nginx redis
+docker run -d \
+  --name lighthouse \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/grio-co/lighthouse \
+  nginx redis
 ```
 
-In the example above, watchtower will only monitor the containers named "nginx" and "redis" for updates -- all of the other
-running containers will be ignored. If you do not want watchtower to run as a daemon you can pass the `--run-once` flag and remove
-the watchtower container after its execution.
-
-```bash
-$ docker run --rm \
-    -v /var/run/docker.sock:/var/run/docker.sock \
-    containrrr/watchtower \
-    --run-once \
-    nginx redis
-```
-
-In the example above, watchtower will execute an upgrade attempt on the containers named "nginx" and "redis". Using this mode will enable debugging output showing all actions performed, as usage is intended for interactive users. Once the attempt is completed, the container will exit and remove itself due to the `--rm` flag.
-
-When no arguments are specified, watchtower will monitor all running containers.
+`lighthouse agent` has settings of its own, for [Proxmox and packages](proxmox.md). To see them, run
+`lighthouse agent --help`.
 
 ## Secrets/Files
 
 Some arguments can also reference a file, in which case the contents of the file are used as the value.
 This can be used to avoid putting secrets in the configuration file or command line.
 
-The following arguments are currently supported (including their corresponding `WATCHTOWER_` environment variables):
+The following arguments are currently supported (including their corresponding environment variables):
  - `notification-url`
  - `notification-email-server-password`
  - `notification-slack-hook-url`
@@ -47,11 +40,11 @@ secrets:
     file: access_token
 
 services:
-  watchtower:
+  lighthouse:
     secrets:
       - access_token
     environment:
-      - WATCHTOWER_HTTP_API_TOKEN=/run/secrets/access_token
+      - LIGHTHOUSE_HTTP_API_TOKEN=/run/secrets/access_token
 ```
 
 ## Help
@@ -65,7 +58,7 @@ Environment Variable: N/A
 ```
 
 ## Time Zone
-Sets the time zone to be used by WatchTower's logs and the optional Cron scheduling argument (--schedule). If this environment variable is not set, Watchtower will use the default time zone: UTC.
+Sets the time zone to be used by Lighthouse's logs and the optional Cron scheduling argument (--schedule). If this environment variable is not set, Lighthouse will use the default time zone: UTC.
 To find out the right value, see [this list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), find your location and use the value in _TZ Database Name_, e.g _Europe/Rome_. The timezone can alternatively be set by volume mounting your hosts /etc/localtime file. `-v /etc/localtime:/etc/localtime:ro`
 
 ```text
@@ -76,21 +69,21 @@ Environment Variable: TZ
 ```
 
 ## Cleanup
-Removes old images after updating. When this flag is specified, watchtower will remove the old image after restarting a container with a new image. Use this option to prevent the accumulation of orphaned images on your system as containers are updated.
+Removes old images after updating. When this flag is specified, Lighthouse will remove the old image after restarting a container with a new image. Use this option to prevent the accumulation of orphaned images on your system as containers are updated.
 
 ```text
             Argument: --cleanup
-Environment Variable: WATCHTOWER_CLEANUP
+Environment Variable: LIGHTHOUSE_CLEANUP
                 Type: Boolean
              Default: false
 ```
 
 ## Remove anonymous volumes
-Removes anonymous volumes after updating. When this flag is specified, watchtower will remove all anonymous volumes from the container before restarting with a new image. Named volumes will not be removed!
+Removes anonymous volumes after updating. When this flag is specified, Lighthouse will remove all anonymous volumes from the container before restarting with a new image. Named volumes will not be removed!
 
 ```text
             Argument: --remove-volumes
-Environment Variable: WATCHTOWER_REMOVE_VOLUMES
+Environment Variable: LIGHTHOUSE_REMOVE_VOLUMES
                 Type: Boolean
              Default: false
 ```
@@ -99,12 +92,12 @@ Environment Variable: WATCHTOWER_REMOVE_VOLUMES
 Enable debug mode with verbose logging.
 
 !!! note "Notes"  
-    Alias for `--log-level debug`. See [Maximum log level](#maximum-log-level).  
+    Alias for `--log-level debug`. See [Maximum log level](#maximum_log_level).  
     Does _not_ take an argument when used as an argument. Using `--debug true` will **not** work.
 
 ```text
             Argument: --debug, -d
-Environment Variable: WATCHTOWER_DEBUG
+Environment Variable: LIGHTHOUSE_DEBUG
                 Type: Boolean
              Default: false
 ```
@@ -113,12 +106,12 @@ Environment Variable: WATCHTOWER_DEBUG
 Enable trace mode with very verbose logging. Caution: exposes credentials!
 
 !!! note "Notes"  
-    Alias for `--log-level trace`. See [Maximum log level](#maximum-log-level).  
+    Alias for `--log-level trace`. See [Maximum log level](#maximum_log_level).  
     Does _not_ take an argument when used as an argument. Using `--trace true` will **not** work.
 
 ```text
             Argument: --trace
-Environment Variable: WATCHTOWER_TRACE
+Environment Variable: LIGHTHOUSE_TRACE
                 Type: Boolean
              Default: false
 ```
@@ -129,7 +122,7 @@ The maximum log level that will be written to STDERR (shown in `docker log` when
 
 ```text
             Argument: --log-level
-Environment Variable: WATCHTOWER_LOG_LEVEL
+Environment Variable: LIGHTHOUSE_LOG_LEVEL
      Possible values: panic, fatal, error, warn, info, debug or trace
              Default: info
 ```
@@ -140,7 +133,7 @@ Sets what logging format to use for console output.
 
 ```text
             Argument: --log-format, -l
-Environment Variable: WATCHTOWER_LOG_FORMAT
+Environment Variable: LIGHTHOUSE_LOG_FORMAT
      Possible values: Auto, LogFmt, Pretty or JSON
              Default: Auto
 ```
@@ -182,7 +175,7 @@ Will also include restarting containers.
 
 ```text
             Argument: --include-restarting
-Environment Variable: WATCHTOWER_INCLUDE_RESTARTING
+Environment Variable: LIGHTHOUSE_INCLUDE_RESTARTING
                 Type: Boolean
              Default: false
 ```
@@ -192,7 +185,7 @@ Will also include created and exited containers.
 
 ```text
             Argument: --include-stopped, -S
-Environment Variable: WATCHTOWER_INCLUDE_STOPPED
+Environment Variable: LIGHTHOUSE_INCLUDE_STOPPED
                 Type: Boolean
              Default: false
 ```
@@ -202,33 +195,33 @@ Start any stopped containers that have had their image updated. This argument is
 
 ```text
             Argument: --revive-stopped
-Environment Variable: WATCHTOWER_REVIVE_STOPPED
+Environment Variable: LIGHTHOUSE_REVIVE_STOPPED
                 Type: Boolean
              Default: false
 ```
 
 ## Poll interval
-Poll interval (in seconds). This value controls how frequently watchtower will poll for new images. Either `--schedule` or a poll interval can be defined, but not both.
+Poll interval (in seconds). This value controls how frequently Lighthouse will poll for new images. Either `--schedule` or a poll interval can be defined, but not both.
 
 ```text
             Argument: --interval, -i
-Environment Variable: WATCHTOWER_POLL_INTERVAL
+Environment Variable: LIGHTHOUSE_POLL_INTERVAL
                 Type: Integer
              Default: 86400 (24 hours)
 ```
 
 ## Filter by enable label
-Monitor and update containers that have a `com.centurylinklabs.watchtower.enable` label set to true.
+Monitor and update containers that have a `lighthouse.enable` label set to true.
 
 ```text
             Argument: --label-enable
-Environment Variable: WATCHTOWER_LABEL_ENABLE
+Environment Variable: LIGHTHOUSE_LABEL_ENABLE
                 Type: Boolean
              Default: false
 ```
 
 ## Filter by disable label
-__Do not__ Monitor and update containers that have `com.centurylinklabs.watchtower.enable` label set to false and 
+__Do not__ Monitor and update containers that have `lighthouse.enable` label set to false and 
 no `--label-enable` argument is passed. Note that only one or the other (targeting by enable label) can be 
 used at the same time to target containers.
 
@@ -240,39 +233,39 @@ The listed containers will be excluded even if they have the enable filter set t
 
 ```text
             Argument: --disable-containers, -x
-Environment Variable: WATCHTOWER_DISABLE_CONTAINERS
+Environment Variable: LIGHTHOUSE_DISABLE_CONTAINERS
                 Type: Comma- or space-separated string list
              Default: ""
 ```
 
 ## Without updating containers
 Will only monitor for new images, send notifications and invoke
-the [pre-check/post-check hooks](https://containrrr.dev/watchtower/lifecycle-hooks/), but will __not__ update the
+the [pre-check/post-check hooks](lifecycle-hooks.md), but will __not__ update the
 containers.
 
 !!! note
     Due to Docker API limitations the latest image will still be pulled from the registry.
-    The HEAD digest checks allows watchtower to skip pulling when there are no changes, but to know _what_ has changed it
+    The HEAD digest checks allows Lighthouse to skip pulling when there are no changes, but to know _what_ has changed it
     will still do a pull whenever the repository digest doesn't match the local image digest.
 
 ```text
             Argument: --monitor-only
-Environment Variable: WATCHTOWER_MONITOR_ONLY
+Environment Variable: LIGHTHOUSE_MONITOR_ONLY
                 Type: Boolean
              Default: false
 ```
 
-Note that monitor-only can also be specified on a per-container basis with the `com.centurylinklabs.watchtower.monitor-only` label set on those containers.
+Note that monitor-only can also be specified on a per-container basis with the `lighthouse.monitor-only` label set on those containers.
 
-See [With label taking precedence over arguments](#With-label-taking-precedence-over-arguments) for behavior when both argument and label are set
+See [With label taking precedence over arguments](#with_label_taking_precedence_over_arguments) for behavior when both argument and label are set
 
 ## With label taking precedence over arguments
 
-By default, arguments will take precedence over labels. This means that if you set `WATCHTOWER_MONITOR_ONLY` to true or use `--monitor-only`, a container with `com.centurylinklabs.watchtower.monitor-only` set to false will not be updated. If you set `WATCHTOWER_LABEL_TAKE_PRECEDENCE` to true or use `--label-take-precedence`, then the container will also be updated. This also apply to the no pull option. if you set `WATCHTOWER_NO_PULL` to true or use `--no-pull`, a container with `com.centurylinklabs.watchtower.no-pull` set to false will not pull the new image. If you set `WATCHTOWER_LABEL_TAKE_PRECEDENCE` to true or use `--label-take-precedence`, then the container will pull image
+By default, arguments will take precedence over labels. This means that if you set `LIGHTHOUSE_MONITOR_ONLY` to true or use `--monitor-only`, a container with `lighthouse.monitor-only` set to false will not be updated. If you set `LIGHTHOUSE_LABEL_TAKE_PRECEDENCE` to true or use `--label-take-precedence`, then the container will also be updated. This also apply to the no pull option. if you set `LIGHTHOUSE_NO_PULL` to true or use `--no-pull`, a container with `lighthouse.no-pull` set to false will not pull the new image. If you set `LIGHTHOUSE_LABEL_TAKE_PRECEDENCE` to true or use `--label-take-precedence`, then the container will pull image
 
 ```text
             Argument: --label-take-precedence
-Environment Variable: WATCHTOWER_LABEL_TAKE_PRECEDENCE
+Environment Variable: LIGHTHOUSE_LABEL_TAKE_PRECEDENCE
                 Type: Boolean
              Default: false
 ```
@@ -282,35 +275,35 @@ Do not restart containers after updating. This option can be useful when the sta
 is managed by an external system such as systemd.
 ```text
             Argument: --no-restart
-Environment Variable: WATCHTOWER_NO_RESTART
+Environment Variable: LIGHTHOUSE_NO_RESTART
                 Type: Boolean
              Default: false
 ```
 
 ## Without pulling new images
-Do not pull new images. When this flag is specified, watchtower will not attempt to pull
+Do not pull new images. When this flag is specified, Lighthouse will not attempt to pull
 new images from the registry. Instead it will only monitor the local image cache for changes.
 Use this option if you are building new images directly on the Docker host without pushing
 them to a registry.
 
 ```text
             Argument: --no-pull
-Environment Variable: WATCHTOWER_NO_PULL
+Environment Variable: LIGHTHOUSE_NO_PULL
                 Type: Boolean
              Default: false
 ```
 
 Note that no-pull can also be specified on a per-container basis with the
-`com.centurylinklabs.watchtower.no-pull` label set on those containers.
+`lighthouse.no-pull` label set on those containers.
 
-See [With label taking precedence over arguments](#With-label-taking-precedence-over-arguments) for behavior when both argument and label are set
+See [With label taking precedence over arguments](#with_label_taking_precedence_over_arguments) for behavior when both argument and label are set
 
 ## Without sending a startup message
-Do not send a message after watchtower started. Otherwise there will be an info-level notification.
+Do not send a message after Lighthouse started. Otherwise there will be an info-level notification.
 
 ```text
             Argument: --no-startup-message
-Environment Variable: WATCHTOWER_NO_STARTUP_MESSAGE
+Environment Variable: LIGHTHOUSE_NO_STARTUP_MESSAGE
                 Type: Boolean
              Default: false
 ```
@@ -320,18 +313,18 @@ Run an update attempt against a container name list one time immediately and exi
 
 ```text
             Argument: --run-once, -R
-Environment Variable: WATCHTOWER_RUN_ONCE
+Environment Variable: LIGHTHOUSE_RUN_ONCE
                 Type: Boolean
              Default: false
 ```
 
 ## HTTP API Mode
-Runs Watchtower in HTTP API mode, only allowing image updates to be triggered by an HTTP request. 
-For details see [HTTP API](https://containrrr.dev/watchtower/http-api-mode).
+Runs Lighthouse in HTTP API mode, only allowing image updates to be triggered by an HTTP request. 
+For details see [HTTP API](http-api-mode.md).
 
 ```text
             Argument: --http-api-update
-Environment Variable: WATCHTOWER_HTTP_API_UPDATE
+Environment Variable: LIGHTHOUSE_HTTP_API_UPDATE
                 Type: Boolean
              Default: false
 ```
@@ -342,7 +335,7 @@ Can also reference a file, in which case the contents of the file are used.
 
 ```text
             Argument: --http-api-token
-Environment Variable: WATCHTOWER_HTTP_API_TOKEN
+Environment Variable: LIGHTHOUSE_HTTP_API_TOKEN
                 Type: String
              Default: -
 ```
@@ -352,23 +345,23 @@ Keep running periodic updates if the HTTP API mode is enabled, otherwise the HTT
 
 ```text
             Argument: --http-api-periodic-polls
-Environment Variable: WATCHTOWER_HTTP_API_PERIODIC_POLLS
+Environment Variable: LIGHTHOUSE_HTTP_API_PERIODIC_POLLS
                 Type: Boolean
              Default: false
 ```
 
 ## Filter by scope
-Update containers that have a `com.centurylinklabs.watchtower.scope` label set with the same value as the given argument. 
-This enables [running multiple instances](https://containrrr.dev/watchtower/running-multiple-instances).
+Update containers that have a `lighthouse.scope` label set with the same value as the given argument. 
+This enables [running multiple instances](running-multiple-instances.md).
 
 !!! note "Filter by lack of scope"
-    If you want other instances of watchtower to ignore the scoped containers, set this argument to `none`.
-    When omitted, watchtower will update all containers regardless of scope.
+    If you want other instances of Lighthouse to ignore the scoped containers, set this argument to `none`.
+    When omitted, Lighthouse will update all containers regardless of scope.
 
 
 ```text
             Argument: --scope
-Environment Variable: WATCHTOWER_SCOPE
+Environment Variable: LIGHTHOUSE_SCOPE
                 Type: String
              Default: -
 ``` 
@@ -378,7 +371,7 @@ Enables a metrics endpoint, exposing prometheus metrics via HTTP. See [Metrics](
 
 ```text
             Argument: --http-api-metrics
-Environment Variable: WATCHTOWER_HTTP_API_METRICS
+Environment Variable: LIGHTHOUSE_HTTP_API_METRICS
                 Type: Boolean
              Default: false
 ```
@@ -389,7 +382,7 @@ can be defined, but not both. An example: `--schedule "0 0 4 * * *"`
 
 ```text
             Argument: --schedule, -s
-Environment Variable: WATCHTOWER_SCHEDULE
+Environment Variable: LIGHTHOUSE_SCHEDULE
                 Type: String
              Default: -
 ```
@@ -400,7 +393,7 @@ to implement zero-downtime deploy.
 
 ```text
             Argument: --rolling-restart
-Environment Variable: WATCHTOWER_ROLLING_RESTART
+Environment Variable: LIGHTHOUSE_ROLLING_RESTART
                 Type: Boolean
              Default: false
 ```
@@ -417,7 +410,7 @@ next one is.
 
 ```text
             Argument: --health-gated
-Environment Variable: WATCHTOWER_HEALTH_GATED
+Environment Variable: LIGHTHOUSE_HEALTH_GATED
                 Type: Boolean
              Default: false
 ```
@@ -466,7 +459,7 @@ Only used when `--health-gated` is enabled or the container has a `lighthouse.pr
 
 ```text
             Argument: --health-timeout
-Environment Variable: WATCHTOWER_HEALTH_TIMEOUT
+Environment Variable: LIGHTHOUSE_HEALTH_TIMEOUT
                 Type: Duration
              Default: 60s
 ```
@@ -480,7 +473,7 @@ from the same address as the HTTP API and is **off by default**. Sign in with th
 
 ```text
             Argument: --web
-Environment Variable: WATCHTOWER_WEB
+Environment Variable: LIGHTHOUSE_WEB
                 Type: Boolean
              Default: false
 ```
@@ -490,7 +483,7 @@ Address the web UI / JSON API binds to.
 
 ```text
             Argument: --web-address
-Environment Variable: WATCHTOWER_WEB_ADDRESS
+Environment Variable: LIGHTHOUSE_WEB_ADDRESS
                 Type: String
              Default: ":8080"
 ```
@@ -502,7 +495,7 @@ across restarts or multiple replicas.
 
 ```text
             Argument: --session-secret
-Environment Variable: WATCHTOWER_SESSION_SECRET
+Environment Variable: LIGHTHOUSE_SESSION_SECRET
                 Type: String
              Default: (random)
 ```
@@ -514,7 +507,7 @@ apply for the running process only.
 
 ```text
             Argument: --config-file
-Environment Variable: WATCHTOWER_CONFIG_FILE
+Environment Variable: LIGHTHOUSE_CONFIG_FILE
                 Type: String
              Default: (none)
 ```
@@ -525,7 +518,7 @@ with `--tls-key`, session cookies are also marked `Secure`.
 
 ```text
             Argument: --tls-cert
-Environment Variable: WATCHTOWER_TLS_CERT
+Environment Variable: LIGHTHOUSE_TLS_CERT
                 Type: String
              Default: (none)
 ```
@@ -535,7 +528,7 @@ Path to the TLS private key. Required together with `--tls-cert`.
 
 ```text
             Argument: --tls-key
-Environment Variable: WATCHTOWER_TLS_KEY
+Environment Variable: LIGHTHOUSE_TLS_KEY
                 Type: String
              Default: (none)
 ```
@@ -545,7 +538,7 @@ Timeout before the container is forcefully stopped. When set, this option will c
 
 ```text
             Argument: --stop-timeout
-Environment Variable: WATCHTOWER_TIMEOUT
+Environment Variable: LIGHTHOUSE_TIMEOUT
                 Type: Duration
              Default: 10s
 ```
@@ -569,14 +562,14 @@ requests and may rate limit pull requests (mainly docker.io).
 
 ```text
             Argument: --warn-on-head-failure
-Environment Variable: WATCHTOWER_WARN_ON_HEAD_FAILURE
+Environment Variable: LIGHTHOUSE_WARN_ON_HEAD_FAILURE
      Possible values: always, auto, never
              Default: auto
 ```
 
 ## Health check
 
-Returns a success exit code to enable usage with docker `HEALTHCHECK`. This check is naive and only returns checks whether there is another process running inside the container, as it is the only known form of failure state for watchtowers container.
+Returns a success exit code to enable usage with docker `HEALTHCHECK`. This check is naive and only returns checks whether there is another process running inside the container, as it is the only known form of failure state for Lighthouse's container.
 
 !!! note "Only for HEALTHCHECK use"
     Never put this on the main container executable command line as it is only meant to be run from docker HEALTHCHECK.
@@ -598,7 +591,7 @@ Alias for:
 		--notification-template porcelain.VERSION.summary-no-log
 
             Argument: --porcelain, -P
-Environment Variable: WATCHTOWER_PORCELAIN
+Environment Variable: LIGHTHOUSE_PORCELAIN
      Possible values: v1
              Default: -
 ```
