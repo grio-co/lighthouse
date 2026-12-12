@@ -30,7 +30,9 @@ type Client interface {
 	GetContainer(containerID t.ContainerID) (t.Container, error)
 	StopContainer(t.Container, time.Duration) error
 	StartContainer(t.Container) (t.ContainerID, error)
-	StartContainerWithImage(t.Container, t.ImageID) (t.ContainerID, error)
+	SetAsideContainer(t.Container, time.Duration) error
+	RestoreContainer(c t.Container, replacement t.ContainerID) error
+	DiscardContainer(t.Container) error
 	GetContainerHealth(t.ContainerID) (t.HealthState, error)
 	RenameContainer(t.Container, string) error
 	IsContainerStale(t.Container, t.UpdateParams) (stale bool, latestImage t.ImageID, err error)
@@ -128,6 +130,12 @@ func (client dockerClient) ListContainers(fn t.Filter) ([]t.Container, error) {
 		c, err := client.GetContainer(t.ContainerID(runningContainer.ID))
 		if err != nil {
 			return nil, err
+		}
+
+		if strings.Contains(c.Name(), setAsideMarker) {
+			log.Warnf("Ignoring %s: it was kept by an update that did not finish. "+
+				"Remove it, or rename it back if its replacement is missing.", c.Name())
+			continue
 		}
 
 		if fn(c) {
@@ -229,6 +237,106 @@ func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) e
 	return nil
 }
 
+// setAsideMarker is part of the name of every container kept by SetAsideContainer.
+const setAsideMarker = ".lighthouse-old."
+
+func setAsideName(c t.Container) string {
+	return strings.TrimPrefix(c.Name(), "/") + setAsideMarker + c.ID().ShortID()
+}
+
+// SetAsideContainer stops a container and renames it, which frees its name,
+// ports and addresses for a replacement. The container itself is kept, so that
+// RestoreContainer can bring it back exactly as it was. Once the replacement is
+// known to work, DiscardContainer removes it.
+//
+// A container with AutoRemove set can't be kept, as the engine deletes it when
+// it stops.
+func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duration) error {
+	if c.ContainerInfo().HostConfig.AutoRemove {
+		return client.StopContainer(c, timeout)
+	}
+
+	bg := context.Background()
+	id := string(c.ID())
+
+	if c.IsRunning() {
+		signal := c.StopSignal()
+		if signal == "" {
+			signal = defaultStopSignal
+		}
+		log.Infof("Stopping %s (%s) with %s", c.Name(), c.ID().ShortID(), signal)
+		if err := client.api.ContainerKill(bg, id, signal); err != nil {
+			return err
+		}
+		if err := client.waitForStopOrTimeout(c, timeout); err != nil {
+			return err
+		}
+		// This kills a container that ignored the signal. It also tells the
+		// engine that the stop was deliberate, which a custom stop signal does
+		// not, so that a restart policy can't start the container again.
+		now := 0
+		if err := client.api.ContainerStop(bg, id, container.StopOptions{Timeout: &now}); err != nil {
+			return client.undoSetAside(c, err)
+		}
+	}
+
+	log.Debugf("Keeping %s as %s until its replacement runs", c.Name(), setAsideName(c))
+	if err := client.api.ContainerRename(bg, id, setAsideName(c)); err != nil {
+		return client.undoSetAside(c, err)
+	}
+	return nil
+}
+
+// undoSetAside starts a container again that was stopped but not replaced.
+func (client dockerClient) undoSetAside(c t.Container, cause error) error {
+	if err := client.api.ContainerStart(context.Background(), string(c.ID()), container.StartOptions{}); err != nil {
+		return fmt.Errorf("%w; starting it again also failed: %v", cause, err)
+	}
+	return cause
+}
+
+// RestoreContainer undoes an update: it removes the replacement, if one was
+// created, and brings the container back under its own name.
+func (client dockerClient) RestoreContainer(c t.Container, replacement t.ContainerID) error {
+	bg := context.Background()
+
+	if replacement != "" {
+		err := client.api.ContainerRemove(bg, string(replacement),
+			container.RemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
+		if err != nil && !sdkClient.IsErrNotFound(err) {
+			return fmt.Errorf("removing the replacement: %w", err)
+		}
+	}
+
+	if c.ContainerInfo().HostConfig.AutoRemove && !c.IsWatchtower() {
+		_, err := client.startContainer(c, c.ImageID())
+		return err
+	}
+
+	if err := client.RenameContainer(c, strings.TrimPrefix(c.Name(), "/")); err != nil {
+		return fmt.Errorf("renaming %s back: %w", setAsideName(c), err)
+	}
+	if !c.IsRunning() {
+		return nil
+	}
+	// Starting a container that is already running succeeds without effect.
+	return client.api.ContainerStart(bg, string(c.ID()), container.StartOptions{})
+}
+
+// DiscardContainer removes a container kept by SetAsideContainer.
+func (client dockerClient) DiscardContainer(c t.Container) error {
+	if c.ContainerInfo().HostConfig.AutoRemove {
+		return nil
+	}
+	log.Debugf("Removing %s", setAsideName(c))
+	err := client.api.ContainerRemove(context.Background(), string(c.ID()),
+		container.RemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
+	if sdkClient.IsErrNotFound(err) {
+		return nil
+	}
+	return err
+}
+
 func (client dockerClient) GetNetworkConfig(c t.Container) *network.NetworkingConfig {
 	config := &network.NetworkingConfig{
 		EndpointsConfig: c.ContainerInfo().NetworkSettings.Networks,
@@ -275,15 +383,10 @@ func keepConfiguredMacAddress(endpoints map[string]*network.EndpointSettings, co
 	}
 }
 
+// StartContainer creates and starts a container with the configuration of c. If
+// it fails after creating the container, the ID is returned with the error.
 func (client dockerClient) StartContainer(c t.Container) (t.ContainerID, error) {
 	return client.startContainer(c, "")
-}
-
-// StartContainerWithImage recreates the container pinned to a specific image ID,
-// overriding the image normally resolved from the container's config. It is used
-// to roll back to the previous image when a health-gated update fails.
-func (client dockerClient) StartContainerWithImage(c t.Container, imageID t.ImageID) (t.ContainerID, error) {
-	return client.startContainer(c, imageID)
 }
 
 // primaryNetwork picks the network to create a container on. That is the one its
@@ -337,11 +440,12 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 	if err != nil {
 		return "", err
 	}
+	createdContainerID := t.ContainerID(createdContainer.ID)
 
 	if !hostConfig.NetworkMode.IsHost() {
 		if !ownsFirst && firstNetwork != "" {
 			if err := client.api.NetworkDisconnect(bg, firstNetwork, createdContainer.ID, true); err != nil {
-				return "", err
+				return createdContainerID, err
 			}
 		}
 
@@ -350,12 +454,11 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 				continue
 			}
 			if err := client.api.NetworkConnect(bg, k, createdContainer.ID, v); err != nil {
-				return "", err
+				return createdContainerID, err
 			}
 		}
 	}
 
-	createdContainerID := t.ContainerID(createdContainer.ID)
 	if !c.IsRunning() && !client.ReviveStopped {
 		return createdContainerID, nil
 	}

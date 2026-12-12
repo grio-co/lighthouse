@@ -100,7 +100,7 @@ publish() {
 # :latest back at the current image, so that only a real pull can find it. The
 # helper tag is dropped again so it can't keep the old image alive for rollback.
 publish_newer() {
-  e tag "$APP:latest" "$APP:current"
+  e tag "$(e container inspect --format '{{.Image}}' app)" "$APP:current"
   publish "$@"
   e tag "$APP:current" "$APP:latest"
   e rmi "$APP:current" >/dev/null
@@ -149,6 +149,12 @@ expect "host port"      18080          "$(field '{{(index (index .HostConfig.Por
 field '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'KEEP=me' || fail "environment was lost"
 echo "ok: environment kept"
 
+# Nothing may be left behind: not the previous container, not a failed one.
+expect_no_leftovers() {
+  expect "containers" "app registry " "$(e ps -a --format '{{.Names}}' | sort | tr '\n' ' ')"
+}
+expect_no_leftovers
+
 log "a second run changes nothing"
 before=$(field '{{.Id}}')
 lighthouse
@@ -156,19 +162,38 @@ expect "container ID" "$before" "$(field '{{.Id}}')"
 
 log "an update that fails its healthcheck is rolled back"
 publish_newer 3 'HEALTHCHECK --interval=1s --timeout=1s --retries=2 CMD false'
+before=$(field '{{.Id}}')
 lighthouse --health-gated --health-timeout 20s || true
+expect "container ID after rollback" "$before" "$(field '{{.Id}}')"
+expect "image name after rollback" "$APP:latest" "$(field '{{.Config.Image}}')"
 expect "revision after rollback" 2    "$(field '{{index .Config.Labels "rev"}}')"
 expect "running after rollback"  true "$(field '{{.State.Running}}')"
 
 expect_mac "MAC after rollback"
 
+expect_no_leftovers
+
+log "an update that can't start is undone"
+publish_newer 4 'ENTRYPOINT ["/does-not-exist"]'
+lighthouse || true
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+expect_no_leftovers
+
+log "a container that was rolled back still gets later updates"
+publish_newer 5
+lighthouse --health-gated --health-timeout 20s
+expect "revision" 5    "$(field '{{index .Config.Labels "rev"}}')"
+expect "running"  true "$(field '{{.State.Running}}')"
+expect_no_leftovers
+
 log "an assigned MAC address is not turned into a fixed one"
 e rm -f app >/dev/null
-publish 4
+publish 6
 e run -d --name app --network appnet "$APP:latest" >/dev/null
-publish_newer 5
+publish_newer 7
 lighthouse
-expect "revision" 5 "$(field '{{index .Config.Labels "rev"}}')"
+expect "revision" 7 "$(field '{{index .Config.Labels "rev"}}')"
 expect "running" true "$(field '{{.State.Running}}')"
 if [ "$ENGINE" = docker ]; then
   expect "fixed MAC" "" "$(field '{{.Config.MacAddress}}' 2>/dev/null | sed 's/<no value>//' || true)"

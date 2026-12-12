@@ -24,8 +24,15 @@ type TestData struct {
 	// Health is returned by GetContainerHealth, letting tests drive the
 	// health-gated rollback path.
 	Health t.HealthState
-	// RolledBackCount counts StartContainerWithImage calls (i.e. rollbacks).
+	// NewestImage is the image ID IsContainerStale reports as available.
+	NewestImage t.ImageID
+	// StartError is returned by StartContainer.
+	StartError error
+	// RolledBackCount counts RestoreContainer calls (i.e. rollbacks).
 	RolledBackCount int
+	// SetAsideCount and DiscardedCount count the calls for previous containers.
+	SetAsideCount  int
+	DiscardedCount int
 }
 
 // TriedToRemoveImage is a test helper function to check whether RemoveImageByID has been called
@@ -57,13 +64,25 @@ func (client MockClient) StopContainer(c t.Container, _ time.Duration) error {
 
 // StartContainer is a mock method
 func (client MockClient) StartContainer(_ t.Container) (t.ContainerID, error) {
-	return "", nil
+	return "", client.TestData.StartError
 }
 
-// StartContainerWithImage is a mock method that records rollback invocations
-func (client MockClient) StartContainerWithImage(_ t.Container, _ t.ImageID) (t.ContainerID, error) {
+// SetAsideContainer is a mock method
+func (client MockClient) SetAsideContainer(_ t.Container, _ time.Duration) error {
+	client.TestData.SetAsideCount++
+	return nil
+}
+
+// RestoreContainer is a mock method that records rollback invocations
+func (client MockClient) RestoreContainer(_ t.Container, _ t.ContainerID) error {
 	client.TestData.RolledBackCount++
-	return "", nil
+	return nil
+}
+
+// DiscardContainer is a mock method
+func (client MockClient) DiscardContainer(_ t.Container) error {
+	client.TestData.DiscardedCount++
+	return nil
 }
 
 // GetContainerHealth is a mock method returning the health configured in TestData
@@ -107,7 +126,7 @@ func (client MockClient) IsContainerStale(cont t.Container, params t.UpdateParam
 	if !found {
 		stale = true
 	}
-	return stale, "", nil
+	return stale, client.TestData.NewestImage, nil
 }
 
 // WarnOnHeadPullFailed is always true for the mock client

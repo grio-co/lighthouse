@@ -1,6 +1,7 @@
 package actions_test
 
 import (
+	"errors"
 	"time"
 
 	dockerTypes "github.com/docker/docker/api/types"
@@ -115,14 +116,27 @@ var _ = Describe("the update action", func() {
 
 				report, err := actions.Update(client, types.UpdateParams{})
 				Expect(err).NotTo(HaveOccurred())
-				// Note: Linked containers that were skipped for recreation is not counted in Failed
-				// If this happens, an error is emitted to the logs, so a notification should still be sent.
 				Expect(report.Updated()).To(HaveLen(1))
-				Expect(report.Fresh()).To(HaveLen(1))
+				// The linked container has no new image, but must not be reported as up to date.
+				Expect(report.Failed()).To(HaveLen(1))
+				Expect(report.Fresh()).To(BeEmpty())
 			})
 		})
 	})
 
+	When("the replacement can't be started", func() {
+		It("should bring the previous container back, without health gating", func() {
+			data := getCommonTestData("")
+			data.StartError = errors.New("port is already allocated")
+			client := CreateMockClient(data, false, false)
+			report, err := actions.Update(client, types.UpdateParams{Cleanup: true})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(data.RolledBackCount).To(Equal(data.SetAsideCount))
+			Expect(data.DiscardedCount).To(Equal(0))
+			Expect(data.TriedToRemoveImageCount).To(Equal(0))
+			Expect(report.Failed()).NotTo(BeEmpty())
+		})
+	})
 	When("health-gated updates are enabled", func() {
 		When("an updated container becomes healthy", func() {
 			It("should not roll back and should report the container as updated", func() {
@@ -143,7 +157,34 @@ var _ = Describe("the update action", func() {
 				report, err := actions.Update(client, types.UpdateParams{HealthGated: true, HealthTimeout: time.Second})
 				Expect(err).NotTo(HaveOccurred())
 				Expect(client.TestData.RolledBackCount).To(BeNumerically(">", 0))
+				Expect(client.TestData.DiscardedCount).To(Equal(0))
 				Expect(report.Failed()).NotTo(BeEmpty())
+			})
+			It("should not try the same image again, but should try a newer one", func() {
+				data := getCommonTestData("")
+				data.Containers = []types.Container{
+					CreateMockContainer("rejected-01", "rejected-01", "fake-image:latest", time.Now()),
+				}
+				data.Health = types.HealthState{Status: types.HealthUnhealthy}
+				data.NewestImage = "sha256:broken"
+				client := CreateMockClient(data, false, false)
+				params := types.UpdateParams{HealthGated: true, HealthTimeout: time.Second}
+
+				_, err := actions.Update(client, params)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(data.SetAsideCount).To(Equal(1))
+
+				report, err := actions.Update(client, params)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(data.SetAsideCount).To(Equal(1), "the service must not be stopped again")
+				Expect(report.Skipped()).To(HaveLen(1))
+
+				data.NewestImage = "sha256:fixed"
+				data.Health = types.HealthState{Status: types.HealthHealthy, Running: true}
+				report, err = actions.Update(client, params)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(report.Updated()).To(HaveLen(1))
+				Expect(data.DiscardedCount).To(Equal(1))
 			})
 		})
 		When("health gating is disabled", func() {
