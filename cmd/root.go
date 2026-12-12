@@ -65,9 +65,10 @@ func NewRootCommand() *cobra.Command {
 	Lighthouse is a maintained fork of containrrr/watchtower.
 	More information available at https://github.com/grio-co/lighthouse/.
 	`,
-		Run:    Run,
-		PreRun: PreRun,
-		Args:   cobra.ArbitraryArgs,
+		Version: meta.Version,
+		Run:     Run,
+		PreRun:  PreRun,
+		Args:    cobra.ArbitraryArgs,
 	}
 }
 

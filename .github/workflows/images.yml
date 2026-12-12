@@ -1,0 +1,104 @@
+# Builds, checks, signs and optionally publishes the images. Every run first
+# pushes to a registry on the runner. Only images that pass the checks there are
+# copied to ghcr.io, unchanged.
+name: Images
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Publish to ghcr.io. Otherwise nothing leaves the runner.
+        type: boolean
+        required: true
+
+jobs:
+  image:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.publish && 'release' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: standard
+            dockerfile: Dockerfile
+            suffix: ""
+          # Has an ssh client, which updating Proxmox guests and hosts needs.
+          - variant: agent
+            dockerfile: dockerfiles/Dockerfile.agent
+            suffix: -agent
+    services:
+      registry:
+        image: registry:2
+        ports:
+          - 5000:5000
+    env:
+      STAGED: localhost:5000/staged
+      TARGET: ${{ inputs.publish && 'ghcr.io/grio-co/lighthouse' || 'localhost:5000/published' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # By default the whole GitHub event ends up in the image's provenance,
+          # including the email address of whoever pushed the tag.
+          driver-opts: |
+            network=host
+            provenance-add-gha=false
+      - name: Set up cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Choose tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.TARGET }}
+          # A pre-release gets only its full version, not "latest".
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=rehearsal,enable=${{ !inputs.publish }}
+          flavor: |
+            latest=auto
+            suffix=${{ matrix.suffix }},onlatest=true
+          labels: |
+            org.opencontainers.image.title=Lighthouse
+            org.opencontainers.image.description=Updates containers and Proxmox guests, and rolls back when an update breaks them.
+            org.opencontainers.image.licenses=Apache-2.0
+      - name: Build for every platform
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          build-args: VERSION=${{ inputs.publish && github.ref_name || 'v0.0.0-rehearsal' }}
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ env.STAGED }}:${{ matrix.variant }}
+          push: true
+          sbom: true
+          provenance: mode=max
+      - name: Check every platform
+        run: scripts/release/check-image.sh "$STAGED@${{ steps.build.outputs.digest }}" ${{ matrix.variant }} "${{ inputs.publish && github.ref_name || 'v0.0.0-rehearsal' }}"
+      - name: Log in to ghcr.io
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish and sign
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          PUBLISH: ${{ inputs.publish }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/images.yml@${{ github.ref }}
+        run: scripts/release/publish-image.sh "$STAGED@$DIGEST"
