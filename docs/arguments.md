@@ -166,13 +166,15 @@ Environment Variable: DOCKER_HOST
 ```
 
 ## Docker API version
-The API version to use by the Docker client for connecting to the Docker daemon. The minimum supported version is 1.24.
+Pins the API version used to talk to the Docker daemon. Leave it unset: Lighthouse then agrees on a version with the
+daemon by itself, which works on Docker 24 through 29. Pinning a version the daemon no longer accepts makes every request
+fail (Docker 29.0 to 29.2, for example, refuse anything below 1.44).
 
 ```text
             Argument: --api-version, -a
 Environment Variable: DOCKER_API_VERSION
                 Type: String
-             Default: "1.24"
+             Default: Negotiated with the daemon
 ```
 
 ## Include restarting
