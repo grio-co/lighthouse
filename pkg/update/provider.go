@@ -79,10 +79,13 @@ const (
 	Skipped Outcome = "skipped"
 	// Failed: the check or the update itself went wrong.
 	Failed Outcome = "failed"
+	// RolledBack: the update was applied, didn't work, and was undone. The
+	// target runs as it did before.
+	RolledBack Outcome = "rolled-back"
 )
 
 // Actionable reports whether this outcome is one an operator needs to see.
-func (o Outcome) Actionable() bool { return o == Outdated || o == Failed }
+func (o Outcome) Actionable() bool { return o == Outdated || o == Failed || o == RolledBack }
 
 // Result is what one provider concluded about one target.
 type Result struct {
@@ -102,8 +105,11 @@ type Result struct {
 	// Installed and Available are manifest digests, for image providers.
 	Installed string
 	Available string
-	Err       error
-	Duration  time.Duration
+	// Fingerprint identifies exactly what an update would install. After a
+	// rollback, the same update is not tried again. Empty turns that off.
+	Fingerprint string
+	Err         error
+	Duration    time.Duration
 }
 
 // Provider discovers and updates one class of target.

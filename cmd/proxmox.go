@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/probe"
 	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
 )
@@ -64,6 +65,11 @@ template filename drops the registry and namespace.`,
 	f.Bool("dry-run", true, "report what would change without changing it")
 	f.String("registry-auth", "", "base64 registry credentials for private images")
 	f.Duration("timeout", proxmox.DefaultTimeout, "per-command timeout")
+	f.Bool("guest-snapshots", true,
+		"take a snapshot of a guest before updating it, and roll back if the update breaks it")
+	f.StringArray("probe", nil,
+		"check that must pass after an update, as TARGET=URL with http://, https:// or tcp:// (repeatable)")
+	f.Duration("probe-timeout", probe.DefaultTimeout, "how long a guest or host has to become healthy after an update")
 	f.Int("tag-guest", 0, "tag this VMID as OCI-managed and exit (use with --image)")
 	f.String("image", "", "OCI reference to record, with --tag-guest")
 	return cmd
@@ -107,6 +113,11 @@ func runProxmox(cmd *cobra.Command, _ []string) error {
 	tmplDir, _ := f.GetString("template-dir")
 	dryRun, _ := f.GetBool("dry-run")
 
+	gate, err := guestGate(cmd, client)
+	if err != nil {
+		return err
+	}
+
 	goos, goarch := nodePlatform(ctx, client)
 	u := &proxmox.Updater{
 		Client:      client,
@@ -115,12 +126,31 @@ func runProxmox(cmd *cobra.Command, _ []string) error {
 		TemplateDir: tmplDir,
 		Storage:     storage,
 		DryRun:      dryRun,
+		Gate:        gate,
 	}
 	results, err := u.Check(ctx)
 	if err != nil {
 		return err
 	}
 	return report(results, dryRun)
+}
+
+// guestGate builds the snapshot and rollback settings from the flags.
+func guestGate(cmd *cobra.Command, client *proxmox.Client) (*proxmox.Gate, error) {
+	f := cmd.Flags()
+	specs, _ := f.GetStringArray("probe")
+	probes, err := probe.ParseSet(specs)
+	if err != nil {
+		return nil, err
+	}
+	snapshots, _ := f.GetBool("guest-snapshots")
+	timeout, _ := f.GetDuration("probe-timeout")
+	return &proxmox.Gate{
+		Client:       client,
+		NoSnapshot:   !snapshots,
+		Probes:       probes,
+		ProbeTimeout: timeout,
+	}, nil
 }
 
 func tagGuest(ctx context.Context, c *proxmox.Client, vmid int, image, templateDir string) error {

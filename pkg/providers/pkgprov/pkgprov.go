@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -115,6 +116,8 @@ func (c core) check(ctx context.Context, t update.Target) update.Result {
 		Pending:  st.Count(),
 		Packages: st.Names(),
 		Reboot:   st.Reboot,
+
+		Fingerprint: fingerprint(st),
 	}
 	if len(res.Packages) > c.opts.cap() {
 		res.Packages = res.Packages[:c.opts.cap()]
@@ -128,6 +131,16 @@ func (c core) check(ctx context.Context, t update.Target) update.Result {
 	res.Detail = staleNote(backend, st, fmt.Sprintf("%s: %d pending (%s)",
 		st.Manager, st.Count(), st.Summary(c.opts.cap())))
 	return res
+}
+
+// fingerprint names every pending package with its new version.
+func fingerprint(st pkgmgr.Status) string {
+	pending := make([]string, 0, len(st.Pending))
+	for _, p := range st.Pending {
+		pending = append(pending, p.Name+"="+p.Candidate)
+	}
+	sort.Strings(pending)
+	return strings.Join(pending, " ")
 }
 
 // staleNote flags a result that was computed against an index we failed to

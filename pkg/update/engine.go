@@ -39,6 +39,28 @@ type Engine struct {
 	OnResult func(Result)
 	// Now is overridable for tests.
 	Now func() time.Time
+
+	mu sync.Mutex
+	// rejected holds the fingerprint of the last update that was rolled back,
+	// by provider and target. It lasts as long as the process, so restarting
+	// Lighthouse allows one more try.
+	rejected map[string]string
+}
+
+// isRejected reports whether this exact update was rolled back before.
+func (e *Engine) isRejected(r Result) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return r.Fingerprint != "" && e.rejected[r.Provider+" "+r.Target.ID] == r.Fingerprint
+}
+
+func (e *Engine) reject(r Result) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.rejected == nil {
+		e.rejected = map[string]string{}
+	}
+	e.rejected[r.Provider+" "+r.Target.ID] = r.Fingerprint
 }
 
 // DefaultConcurrency is a compromise between a run that takes an hour and one
@@ -119,7 +141,7 @@ func (r Report) RebootPending() []Result {
 func (r Report) Summary() string {
 	c := r.Counts()
 	parts := []string{fmt.Sprintf("%d checked", len(r.Results))}
-	for _, o := range []Outcome{Updated, Outdated, Failed, Skipped} {
+	for _, o := range []Outcome{Updated, Outdated, RolledBack, Failed, Skipped} {
 		if c[o] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", c[o], o))
 		}
@@ -271,7 +293,9 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 	// business being changed. Batch providers are skipped here and handled
 	// once, afterwards, by applyBatch.
 	_, isBatch := p.(BatchApplier)
-	if e.Apply && res.Outcome == Outdated && !isBatch {
+	if e.Apply && res.Outcome == Outdated && !isBatch && e.isRejected(res) {
+		res.Detail += " (not applied: this update was rolled back before; waiting for a newer one)"
+	} else if e.Apply && res.Outcome == Outdated && !isBatch {
 		applied := p.Apply(ctx, t)
 		applied.Provider, applied.Target = p.Name(), t
 		// Carry forward what the check learned, so a successful apply still
@@ -284,6 +308,10 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 		}
 		if applied.Reboot == pkgmgr.Unknown {
 			applied.Reboot = res.Reboot
+		}
+		if applied.Outcome == RolledBack {
+			applied.Fingerprint = res.Fingerprint
+			e.reject(applied)
 		}
 		res = applied
 	} else if res.Outcome == Outdated && !e.Apply {
@@ -349,7 +377,7 @@ func matchAny(patterns []string, t Target) bool {
 // provider and target, so a run's output is stable and the interesting lines
 // are not buried under forty "up to date" rows.
 func sortResults(rs []Result) {
-	rank := map[Outcome]int{Failed: 0, Outdated: 1, Updated: 2, UpToDate: 3, Skipped: 4}
+	rank := map[Outcome]int{Failed: 0, RolledBack: 1, Outdated: 2, Updated: 3, UpToDate: 4, Skipped: 5}
 	sort.SliceStable(rs, func(i, j int) bool {
 		if a, b := rank[rs[i].Outcome], rank[rs[j].Outcome]; a != b {
 			return a < b

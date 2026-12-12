@@ -170,7 +170,11 @@ func translate(report t.Report, outdated []update.Target) []update.Result {
 			Detail: fmt.Sprintf("updated to %s", r.CurrentImageID().ShortID())})
 	}
 	for _, r := range report.Failed() {
-		out = append(out, update.Result{Target: find(r.Name()), Outcome: update.Failed,
+		outcome := update.Failed
+		if r.RolledBack() {
+			outcome = update.RolledBack
+		}
+		out = append(out, update.Result{Target: find(r.Name()), Outcome: outcome,
 			Detail: "update failed: " + r.Error(), Err: fmt.Errorf("%s", r.Error())})
 	}
 	for _, r := range report.Skipped() {
