@@ -75,6 +75,53 @@ is the whole fleet:
 - **Upgrades are serialised.** `dpkg` takes a machine-wide lock; concurrency
   against one host does not go faster, it dies on the lock.
 
+## Rollback
+
+With `--apply`, a package update inside an LXC guest can be undone:
+
+1. Lighthouse checks that the guest works. If it is already unhealthy, it is
+   left alone, because the result of an update could not be judged.
+2. It takes a Proxmox snapshot.
+3. It updates the packages.
+4. It checks the guest again. If that fails, it restores the snapshot and starts
+   the guest. Otherwise it deletes the snapshot.
+
+A guest is healthy when it responds, no systemd service has failed that worked
+before, and every probe you configured passes. It has a minute to get there
+(`--probe-timeout`) and must then stay healthy for ten seconds.
+
+Probes run from where Lighthouse runs, so it must be able to reach the address:
+
+```bash
+lighthouse agent --node pve1 --apply \
+  --probe 'plex=http://192.168.1.20:32400/identity' \
+  --probe 'ct:3111=tcp://192.168.1.21:5432'
+```
+
+The target is a name, an ID or a glob. An HTTP probe passes on any 2xx or 3xx
+status.
+
+An update that was rolled back is not tried again until the pending packages
+change. Lighthouse keeps that in memory, so it doesn't apply when a timer starts
+a new process for every run.
+
+### What to know before you use it
+
+- **A rollback restores the whole guest.** Anything written to its disks between
+  the snapshot and the rollback is lost, such as database records. That is
+  usually a few minutes.
+- **Not every guest can have snapshots.** The storage has to support them (ZFS,
+  LVM-thin, Btrfs, Ceph), and guests with bind mounts usually can't have them.
+  Such a guest is **not updated**, and reported as failed. To update it without
+  a way back, run it separately with `--include` and `--guest-snapshots=false`.
+- **A snapshot that was left behind blocks updates.** If Lighthouse is killed
+  during an update, the snapshot `lighthouse-<date>-<time>` stays. Lighthouse
+  won't touch that guest until you roll back to it (`pct rollback`) or delete it
+  (`pct delsnapshot`).
+- **Hosts are not rolled back.** The same check runs after an upgrade of the
+  host or Proxmox node, but a problem is only reported. Packages are never
+  downgraded.
+
 ## Where Lighthouse runs vs. where commands land
 
 These are separate, and conflating them is the most common misconfiguration.
