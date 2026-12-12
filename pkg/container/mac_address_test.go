@@ -23,7 +23,6 @@ func TestKeepConfiguredMacAddress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ep := &network.EndpointSettings{MacAddress: tc.endpointMAC}
-			//lint:ignore SA1019 See keepConfiguredMacAddress.
 			config := &container.Config{MacAddress: tc.configMAC}
 
 			keepConfiguredMacAddress(map[string]*network.EndpointSettings{"net": ep}, config, tc.apiVersion)

@@ -45,11 +45,15 @@ case "$ENGINE" in
     ;;
   podman)
     SOCKET=/run/podman/podman.sock
+    # This image shares the host's namespaces with every container, because it
+    # is meant to run nested. Go back to Podman's defaults for the ones that
+    # change what a container's configuration looks like.
     docker run -d --privileged --label lighthouse-test=true --name "$BOX" \
       "quay.io/podman/stable:${VERSION}" sh -c '
         mkdir -p /run/podman /etc/containers/registries.conf.d
         printf "[[registry]]\nlocation = \"localhost:5000\"\ninsecure = true\n" \
           > /etc/containers/registries.conf.d/lighthouse-it.conf
+        sed -i -E "/^(netns|ipcns|utsns) *=/d" /etc/containers/containers.conf
         exec podman system service --time=0 unix:///run/podman/podman.sock' >/dev/null
     ;;
   *) fail "unknown engine $ENGINE" ;;
