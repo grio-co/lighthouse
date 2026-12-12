@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/grioghar/lighthouse/pkg/execx"
 	"github.com/grioghar/lighthouse/pkg/pkgmgr"
@@ -32,6 +33,22 @@ type Options struct {
 	Manager string
 	// MaxListed caps package names in the report. Zero means maxListed.
 	MaxListed int
+	// ApplyTimeout bounds a single upgrade command. Zero means
+	// execx.DefaultApplyTimeout.
+	//
+	// Separate from the Runner's own timeout because an upgrade is not a
+	// slower check, it is a different shape of work: a check is a few quick
+	// queries, an upgrade downloads and unpacks every pending package. Sharing
+	// one bound forces a choice between cutting upgrades off partway through
+	// dpkg and letting a wedged query hold a worker for half an hour.
+	ApplyTimeout time.Duration
+}
+
+func (o Options) applyTimeout() time.Duration {
+	if o.ApplyTimeout > 0 {
+		return o.ApplyTimeout
+	}
+	return execx.DefaultApplyTimeout
 }
 
 func (o Options) backend() (*pkgmgr.Backend, error) {
@@ -163,7 +180,10 @@ func (c core) apply(ctx context.Context, t update.Target) update.Result {
 			return c.detectFailure(t, err)
 		}
 	}
-	if err := backend.Upgrade(ctx, r); err != nil {
+	// Only the upgrade itself gets the long bound. The post-check below is a
+	// handful of quick queries, and letting it inherit thirty minutes would
+	// mean a wedged guest holds a worker for half an hour to learn nothing.
+	if err := backend.Upgrade(execx.WithTimeout(ctx, c.opts.applyTimeout()), r); err != nil {
 		return update.Result{Target: t, Outcome: update.Failed, Err: err,
 			Detail: "upgrading: " + err.Error()}
 	}
