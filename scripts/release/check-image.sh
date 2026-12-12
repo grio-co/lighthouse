@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Checks a multi-platform image before it is published: it exists for every
-# platform, starts there, reports the right version and has an SBOM.
+# platform, starts there, reports the right version, has an SBOM, and its provenance
+# doesn't give away who pushed the tag.
 #
 #   scripts/release/check-image.sh IMAGE@DIGEST standard|agent VERSION
 set -euo pipefail
@@ -31,6 +32,12 @@ for platform in linux/amd64 linux/arm64 linux/arm/v7; do
   docker buildx imagetools inspect --format "{{json (index .SBOM \"$platform\")}}" "$IMAGE" |
     jq -e 'any(.SPDX.packages[]; .name == "github.com/moby/moby/client")' >/dev/null ||
     fail "the SBOM for $platform does not list the Go modules"
+
+  provenance=$(docker buildx imagetools inspect --format "{{json (index .Provenance \"$platform\")}}" "$IMAGE")
+  jq -e '.SLSA | length > 0' <<<"$provenance" >/dev/null || fail "$platform has no provenance"
+  if grep -qE 'github_event_payload|"email"' <<<"$provenance"; then
+    fail "the provenance for $platform contains the GitHub event"
+  fi
 
   echo "ok: $platform, $got, $packages packages in the SBOM"
 done

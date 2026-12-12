@@ -46,7 +46,11 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: network=host
+          # By default the whole GitHub event ends up in the image's provenance,
+          # including the email address of whoever pushed the tag.
+          driver-opts: |
+            network=host
+            provenance-add-gha=false
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -67,6 +71,7 @@ jobs:
             suffix=${{ matrix.suffix }},onlatest=true
           labels: |
             org.opencontainers.image.title=Lighthouse
+            org.opencontainers.image.description=Updates containers and Proxmox guests, and rolls back when an update breaks them.
             org.opencontainers.image.licenses=Apache-2.0
       - name: Build for every platform
         id: build
