@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	apiTypes "github.com/docker/docker/api/types"
 	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/manifest"
+	apiTypes "github.com/moby/moby/api/types/image"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )
@@ -60,7 +60,7 @@ var _ = Describe("the manifest module", func() {
 })
 
 func buildMockContainerManifestURL(imageRef string) (string, error) {
-	imageInfo := apiTypes.ImageInspect{
+	imageInfo := apiTypes.InspectResponse{
 		RepoTags: []string{
 			imageRef,
 		},

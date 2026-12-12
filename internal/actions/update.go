@@ -290,7 +290,7 @@ func restartStaleContainer(container types.Container, client container.Client, p
 // isStopped reports whether the container wasn't running before the update.
 func isStopped(c types.Container) bool {
 	info := c.ContainerInfo()
-	return info != nil && info.ContainerJSONBase != nil && info.State != nil && !info.State.Running
+	return info != nil && info.State != nil && !info.State.Running
 }
 
 // staysStopped reports whether a container that wasn't running was updated

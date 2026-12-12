@@ -1,15 +1,17 @@
 package container
 
 import (
+	dc "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	dockerClientSDK "github.com/moby/moby/client"
+
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/network"
-	dockerClientSDK "github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,13 +25,14 @@ func TestProbeContainer(t *testing.T) {
 	networks := map[string]*network.EndpointSettings{}
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(types.ContainerJSON{
-			ContainerJSONBase: &types.ContainerJSONBase{ID: "app"},
-			NetworkSettings:   &types.NetworkSettings{Networks: networks},
+		_ = json.NewEncoder(w).Encode(dc.InspectResponse{
+			ID:              "app",
+			NetworkSettings: &dc.NetworkSettings{Networks: networks},
 		})
 	}))
 	defer daemon.Close()
-	api, err := dockerClientSDK.NewClientWithOpts(
+	api, err := dockerClientSDK.New(
+		dockerClientSDK.WithAPIVersion("1.51"),
 		dockerClientSDK.WithHost("tcp://"+daemon.Listener.Addr().String()),
 		dockerClientSDK.WithHTTPClient(daemon.Client()))
 	require.NoError(t, err)
@@ -37,7 +40,7 @@ func TestProbeContainer(t *testing.T) {
 
 	assert.ErrorContains(t, client.ProbeContainer("app", "tcp://:"+port), "no address of its own")
 
-	networks["front"] = &network.EndpointSettings{IPAddress: "127.0.0.1"}
+	networks["front"] = &network.EndpointSettings{IPAddress: netip.MustParseAddr("127.0.0.1")}
 	assert.NoError(t, client.ProbeContainer("app", "tcp://:"+port))
 	assert.NoError(t, client.ProbeContainer("app", "tcp://127.0.0.1:"+port))
 	assert.Error(t, client.ProbeContainer("app", "tcp://:1"))

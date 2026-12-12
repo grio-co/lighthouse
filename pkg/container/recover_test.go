@@ -1,15 +1,15 @@
 package container
 
 import (
+	dc "github.com/moby/moby/api/types/container"
+	dockerClientSDK "github.com/moby/moby/client"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/docker/docker/api/types"
-	dc "github.com/docker/docker/api/types/container"
-	dockerClientSDK "github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,12 +22,10 @@ const keptID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 // unless its status is empty, one named app. It returns the changes made.
 func recoverOn(t *testing.T, keptName string, keptRunning bool, replacement string, fn wt.Filter) (changes []string) {
 	t.Helper()
-	inspect := func(id, name, status string) types.ContainerJSON {
-		return types.ContainerJSON{
-			ContainerJSONBase: &types.ContainerJSONBase{
-				ID: id, Name: "/" + name, Image: "image", HostConfig: &dc.HostConfig{},
-				State: &types.ContainerState{Status: status, Running: status == "running"},
-			},
+	inspect := func(id, name, status string) dc.InspectResponse {
+		return dc.InspectResponse{
+			ID: id, Name: "/" + name, Image: "image", HostConfig: &dc.HostConfig{},
+			State:  &dc.State{Status: dc.ContainerState(status), Running: status == "running"},
 			Config: &dc.Config{Image: "image"},
 		}
 	}
@@ -44,7 +42,7 @@ func recoverOn(t *testing.T, keptName string, keptRunning bool, replacement stri
 			w.WriteHeader(http.StatusNoContent)
 		case path == "/containers/json":
 			assert.Equal(t, "1", r.URL.Query().Get("all"))
-			_ = json.NewEncoder(w).Encode([]types.Container{{ID: keptID, Names: []string{"/" + keptName}}})
+			_ = json.NewEncoder(w).Encode([]dc.Summary{{ID: keptID, Names: []string{"/" + keptName}}})
 		case path == "/containers/"+keptID+"/json":
 			_ = json.NewEncoder(w).Encode(inspect(keptID, keptName, status))
 		case path == "/containers/app/json" && replacement != "":
@@ -55,7 +53,8 @@ func recoverOn(t *testing.T, keptName string, keptRunning bool, replacement stri
 		}
 	}))
 	defer server.Close()
-	api, err := dockerClientSDK.NewClientWithOpts(
+	api, err := dockerClientSDK.New(
+		dockerClientSDK.WithAPIVersion("1.51"),
 		dockerClientSDK.WithHost("tcp://"+server.Listener.Addr().String()),
 		dockerClientSDK.WithHTTPClient(server.Client()))
 	require.NoError(t, err)
