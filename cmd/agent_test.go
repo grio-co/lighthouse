@@ -60,7 +60,7 @@ func TestAgentHonoursMonitorOnlyFromEnvironment(t *testing.T) {
 	t.Setenv("WATCHTOWER_MONITOR_ONLY", "true")
 	runAsAgent(t, func(cmd *cobra.Command) {
 		assert.True(t, newDockerProvider(cmd, nil).Params.MonitorOnly)
-	})
+	}, "--host=tcp://10.0.0.1:2376") // Windows has no unix:// sockets, the default
 }
 
 func target(name string, outcome update.Outcome, detail string) update.Result {
