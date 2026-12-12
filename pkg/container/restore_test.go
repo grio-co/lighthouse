@@ -1,14 +1,15 @@
 package container
 
 import (
+	dc "github.com/moby/moby/api/types/container"
+	dockerClientSDK "github.com/moby/moby/client"
+
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	dockerClientSDK "github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,12 +36,13 @@ func restoreWithFailures(t *testing.T, failures int) (starts int, err error) {
 	}))
 	defer server.Close()
 
-	api, err := dockerClientSDK.NewClientWithOpts(
+	api, err := dockerClientSDK.New(
+		dockerClientSDK.WithAPIVersion("1.51"),
 		dockerClientSDK.WithHost("tcp://"+server.Listener.Addr().String()),
 		dockerClientSDK.WithHTTPClient(server.Client()))
 	require.NoError(t, err)
 
-	c := MockContainer(WithContainerState(types.ContainerState{Running: true}))
+	c := MockContainer(WithContainerState(dc.State{Running: true}))
 	err = dockerClient{api: api}.RestoreContainer(c, "replacement")
 	return starts, err
 }

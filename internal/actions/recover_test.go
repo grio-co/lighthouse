@@ -1,10 +1,11 @@
 package actions_test
 
 import (
+	dockerContainer "github.com/moby/moby/api/types/container"
+
 	"testing"
 	"time"
 
-	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/grio-co/lighthouse/v2/internal/actions"
@@ -29,7 +30,7 @@ func TestRecoverInterruptedStaysOutOfTheWay(t *testing.T) {
 			for range tc.instances {
 				c := CreateMockContainer("lh", "/lighthouse", "lighthouse:latest", time.Now())
 				c.ContainerInfo().Config.Labels["lighthouse"] = "true"
-				c.ContainerInfo().State = &dockerTypes.ContainerState{Running: true}
+				c.ContainerInfo().State = &dockerContainer.State{Running: true}
 				data.Containers = append(data.Containers, types.Container(c))
 			}
 			actions.RecoverInterrupted(CreateMockClient(data, false, false), filters.NoFilter, "", tc.inContainer)

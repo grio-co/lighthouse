@@ -1,11 +1,12 @@
 package actions_test
 
 import (
+	dockerContainer "github.com/moby/moby/api/types/container"
+
 	"errors"
 	"testing"
 	"time"
 
-	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +18,7 @@ import (
 func probedData(name string, results ...error) *TestData {
 	c := CreateMockContainer(name, name, "fake-image:latest", time.Now())
 	c.ContainerInfo().Config.Labels["lighthouse.probe"] = "tcp://:80"
-	c.ContainerInfo().State = &dockerTypes.ContainerState{Running: true}
+	c.ContainerInfo().State = &dockerContainer.State{Running: true}
 	return &TestData{
 		Containers:   []types.Container{c},
 		Health:       types.HealthState{Running: true},

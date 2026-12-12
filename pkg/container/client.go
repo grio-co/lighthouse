@@ -5,19 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/url"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/network"
-	"github.com/docker/docker/api/types/versions"
-	sdkClient "github.com/docker/docker/client"
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	sdkClient "github.com/moby/moby/client"
+	"github.com/moby/moby/client/pkg/versions"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/grio-co/lighthouse/v2/pkg/probe"
@@ -55,10 +53,10 @@ type Client interface {
 //   - DOCKER_TLS_VERIFY		whether to verify tls certificates
 //   - DOCKER_API_VERSION	pins the docker api version; negotiated when unset
 func NewClient(opts ClientOptions) Client {
-	// WithAPIVersionNegotiation lets the client agree on a mutually-supported API
+	// The client agrees on a mutually-supported API
 	// version with the daemon when DOCKER_API_VERSION is not explicitly pinned.
 	// This avoids "client version X is too old" failures against modern daemons.
-	cli, err := sdkClient.NewClientWithOpts(sdkClient.FromEnv, sdkClient.WithAPIVersionNegotiation())
+	cli, err := sdkClient.New(sdkClient.FromEnv)
 
 	if err != nil {
 		log.Fatalf("Error instantiating Docker client: %s", err)
@@ -92,7 +90,7 @@ const (
 )
 
 type dockerClient struct {
-	api sdkClient.CommonAPIClient
+	api *sdkClient.Client
 	ClientOptions
 }
 
@@ -124,7 +122,7 @@ func (client dockerClient) ListContainers(fn t.Filter) ([]t.Container, error) {
 	filter := client.createListFilter()
 	containers, err := client.api.ContainerList(
 		bg,
-		container.ListOptions{
+		sdkClient.ContainerListOptions{
 			Filters: filter,
 		})
 
@@ -132,7 +130,7 @@ func (client dockerClient) ListContainers(fn t.Filter) ([]t.Container, error) {
 		return nil, err
 	}
 
-	for _, runningContainer := range containers {
+	for _, runningContainer := range containers.Items {
 
 		c, err := client.GetContainer(t.ContainerID(runningContainer.ID))
 		if err != nil {
@@ -153,8 +151,8 @@ func (client dockerClient) ListContainers(fn t.Filter) ([]t.Container, error) {
 	return cs, nil
 }
 
-func (client dockerClient) createListFilter() filters.Args {
-	filterArgs := filters.NewArgs()
+func (client dockerClient) createListFilter() sdkClient.Filters {
+	filterArgs := sdkClient.Filters{}
 	filterArgs.Add("status", "running")
 
 	if client.IncludeStopped {
@@ -172,14 +170,14 @@ func (client dockerClient) createListFilter() filters.Args {
 func (client dockerClient) GetContainer(containerID t.ContainerID) (t.Container, error) {
 	bg := context.Background()
 
-	containerInfo, err := client.api.ContainerInspect(bg, string(containerID))
+	containerInfo, err := client.inspect(bg, string(containerID))
 	if err != nil {
 		return &Container{}, err
 	}
 
 	netType, netContainerId, found := strings.Cut(string(containerInfo.HostConfig.NetworkMode), ":")
 	if found && netType == "container" {
-		parentContainer, err := client.api.ContainerInspect(bg, netContainerId)
+		parentContainer, err := client.inspect(bg, netContainerId)
 		if err != nil {
 			log.WithFields(map[string]interface{}{
 				"container":         containerInfo.Name,
@@ -193,13 +191,18 @@ func (client dockerClient) GetContainer(containerID t.ContainerID) (t.Container,
 		}
 	}
 
-	imageInfo, _, err := client.api.ImageInspectWithRaw(bg, containerInfo.Image)
+	imageInfo, err := client.api.ImageInspect(bg, containerInfo.Image)
 	if err != nil {
 		log.Warnf("Failed to retrieve container image info: %v", err)
 		return &Container{containerInfo: &containerInfo, imageInfo: nil}, nil
 	}
 
-	return &Container{containerInfo: &containerInfo, imageInfo: &imageInfo}, nil
+	return &Container{containerInfo: &containerInfo, imageInfo: &imageInfo.InspectResponse}, nil
+}
+
+func (client dockerClient) inspect(ctx context.Context, id string) (container.InspectResponse, error) {
+	result, err := client.api.ContainerInspect(ctx, id, sdkClient.ContainerInspectOptions{})
+	return result.Container, err
 }
 
 func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) error {
@@ -214,7 +217,7 @@ func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) e
 
 	if c.IsRunning() {
 		log.Infof("Stopping %s (%s) with %s", c.Name(), shortID, signal)
-		if err := client.api.ContainerKill(bg, idStr, signal); err != nil {
+		if _, err := client.api.ContainerKill(bg, idStr, sdkClient.ContainerKillOptions{Signal: signal}); err != nil {
 			return err
 		}
 	}
@@ -227,8 +230,8 @@ func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) e
 	} else {
 		log.Debugf("Removing container %s", shortID)
 
-		if err := client.api.ContainerRemove(bg, idStr, container.RemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes}); err != nil {
-			if sdkClient.IsErrNotFound(err) {
+		if _, err := client.api.ContainerRemove(bg, idStr, sdkClient.ContainerRemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes}); err != nil {
+			if cerrdefs.IsNotFound(err) {
 				log.Debugf("Container %s not found, skipping removal.", shortID)
 				return nil
 			}
@@ -278,7 +281,7 @@ func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duratio
 	id := string(c.ID())
 
 	log.Debugf("Keeping %s as %s until its replacement runs", c.Name(), setAsideName(c))
-	if err := client.api.ContainerRename(bg, id, setAsideName(c)); err != nil {
+	if _, err := client.api.ContainerRename(bg, id, sdkClient.ContainerRenameOptions{NewName: setAsideName(c)}); err != nil {
 		return err
 	}
 	if !c.IsRunning() {
@@ -290,7 +293,7 @@ func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duratio
 		signal = defaultStopSignal
 	}
 	log.Infof("Stopping %s (%s) with %s", c.Name(), c.ID().ShortID(), signal)
-	if err := client.api.ContainerKill(bg, id, signal); err != nil {
+	if _, err := client.api.ContainerKill(bg, id, sdkClient.ContainerKillOptions{Signal: signal}); err != nil {
 		return client.undoSetAside(c, err)
 	}
 	if err := client.waitForStopOrTimeout(c, timeout); err != nil {
@@ -300,7 +303,7 @@ func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duratio
 	// engine that the stop was deliberate, which a custom stop signal does
 	// not, so that a restart policy can't start the container again.
 	now := 0
-	if err := client.api.ContainerStop(bg, id, container.StopOptions{Timeout: &now}); err != nil {
+	if _, err := client.api.ContainerStop(bg, id, sdkClient.ContainerStopOptions{Timeout: &now}); err != nil {
 		return client.undoSetAside(c, err)
 	}
 	return nil
@@ -322,13 +325,13 @@ func (client dockerClient) undoSetAside(c t.Container, cause error) error {
 // may be a finished update, or the user's own repair.
 func (client dockerClient) RecoverContainers(fn t.Filter) error {
 	bg := context.Background()
-	all, err := client.api.ContainerList(bg, container.ListOptions{All: true})
+	all, err := client.api.ContainerList(bg, sdkClient.ContainerListOptions{All: true})
 	if err != nil {
 		return err
 	}
 
 	var failures []error
-	for _, summary := range all {
+	for _, summary := range all.Items {
 		name, wasRunning, ok := parseSetAsideName(t.ContainerID(summary.ID), summary.Names)
 		if !ok {
 			continue
@@ -354,25 +357,25 @@ func (client dockerClient) recoverContainer(c t.Container, keptAs string, wasRun
 	bg := context.Background()
 	name := strings.TrimPrefix(c.Name(), "/")
 
-	current, err := client.api.ContainerInspect(bg, name)
-	if err != nil && !sdkClient.IsErrNotFound(err) {
+	current, err := client.inspect(bg, name)
+	if err != nil && !cerrdefs.IsNotFound(err) {
 		return err
 	}
 	// The engine also looks containers up by the start of their ID.
 	if err == nil && strings.TrimPrefix(current.Name, "/") == name {
-		if current.State == nil || current.State.Status != "created" {
+		if current.State == nil || current.State.Status != container.StateCreated {
 			log.Warnf("An update of %s was interrupted, but a newer container has run under that name. "+
 				"The previous one is kept as %s. Remove it if you don't need it.", name, keptAs)
 			return nil
 		}
 		// The replacement was created but never started.
-		if err := client.api.ContainerRemove(bg, current.ID, container.RemoveOptions{}); err != nil {
+		if _, err := client.api.ContainerRemove(bg, current.ID, sdkClient.ContainerRemoveOptions{}); err != nil {
 			return fmt.Errorf("removing the unfinished replacement: %w", err)
 		}
 	}
 
 	log.Warnf("An update of %s was interrupted. Bringing the previous container back.", name)
-	if err := client.api.ContainerRename(bg, string(c.ID()), name); err != nil {
+	if _, err := client.api.ContainerRename(bg, string(c.ID()), sdkClient.ContainerRenameOptions{NewName: name}); err != nil {
 		return err
 	}
 	if !wasRunning || c.IsRunning() {
@@ -403,9 +406,9 @@ func (client dockerClient) RestoreContainer(c t.Container, replacement t.Contain
 	bg := context.Background()
 
 	if replacement != "" {
-		err := client.api.ContainerRemove(bg, string(replacement),
-			container.RemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
-		if err != nil && !sdkClient.IsErrNotFound(err) {
+		_, err := client.api.ContainerRemove(bg, string(replacement),
+			sdkClient.ContainerRemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
+		if err != nil && !cerrdefs.IsNotFound(err) {
 			return fmt.Errorf("removing the replacement: %w", err)
 		}
 	}
@@ -441,7 +444,7 @@ var (
 func (client dockerClient) startAgain(c t.Container) error {
 	began := time.Now()
 	for attempt := 1; ; attempt++ {
-		err := client.api.ContainerStart(context.Background(), string(c.ID()), container.StartOptions{})
+		_, err := client.api.ContainerStart(context.Background(), string(c.ID()), sdkClient.ContainerStartOptions{})
 		if err == nil {
 			if attempt > 1 {
 				log.Infof("Started %s again after %s", c.Name(), time.Since(began).Round(time.Second))
@@ -464,9 +467,9 @@ func (client dockerClient) DiscardContainer(c t.Container) error {
 		return nil
 	}
 	log.Debugf("Removing %s", setAsideName(c))
-	err := client.api.ContainerRemove(context.Background(), string(c.ID()),
-		container.RemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
-	if sdkClient.IsErrNotFound(err) {
+	_, err := client.api.ContainerRemove(context.Background(), string(c.ID()),
+		sdkClient.ContainerRemoveOptions{Force: true, RemoveVolumes: client.RemoveVolumes})
+	if cerrdefs.IsNotFound(err) {
 		return nil
 	}
 	return err
@@ -485,7 +488,7 @@ func (client dockerClient) ProbeContainer(id t.ContainerID, address string) erro
 		return probeOnce(ctx, address)
 	}
 
-	info, err := client.api.ContainerInspect(ctx, string(id))
+	info, err := client.inspect(ctx, string(id))
 	if err != nil {
 		return err
 	}
@@ -514,14 +517,14 @@ func probeOnce(ctx context.Context, address string) error {
 
 // containerAddresses returns the container's IP address on each of its
 // networks. Lighthouse may be able to reach only some of them.
-func containerAddresses(info types.ContainerJSON) []string {
+func containerAddresses(info container.InspectResponse) []string {
 	if info.NetworkSettings == nil {
 		return nil
 	}
 	var addresses []string
 	for _, endpoint := range info.NetworkSettings.Networks {
-		if endpoint != nil && endpoint.IPAddress != "" {
-			addresses = append(addresses, endpoint.IPAddress)
+		if endpoint != nil && endpoint.IPAddress.IsValid() {
+			addresses = append(addresses, endpoint.IPAddress.String())
 		}
 	}
 	sort.Strings(addresses)
@@ -548,30 +551,7 @@ func (client dockerClient) GetNetworkConfig(c t.Container) *network.NetworkingCo
 		ep.Aliases = aliases
 	}
 
-	keepConfiguredMacAddress(config.EndpointsConfig, c.ContainerInfo().Config, client.api.ClientVersion())
 	return config
-}
-
-// keepConfiguredMacAddress clears the MAC addresses the engine assigned by
-// itself, leaving only one the user asked for.
-//
-// Inspect reports an endpoint's MAC address the same way in both cases. Sending
-// an assigned one back would be wrong twice over: the client refuses to create
-// the container at all below API 1.44, by which point the old container is
-// already gone, and above that it turns a temporary address into a fixed one.
-// The configured address is the one the engine also reports in Config.MacAddress.
-// Below API 1.44 that field carries it into the new container without our help.
-func keepConfiguredMacAddress(endpoints map[string]*network.EndpointSettings, config *container.Config, apiVersion string) {
-	configured := ""
-	if config != nil && versions.GreaterThanOrEqualTo(apiVersion, "1.44") {
-		//lint:ignore SA1019 This is still how inspect reports a configured address.
-		configured = config.MacAddress
-	}
-	for _, ep := range endpoints {
-		if ep != nil && ep.MacAddress != configured {
-			ep.MacAddress = ""
-		}
-	}
 }
 
 // StartContainer creates and starts a container with the configuration of c. If
@@ -613,6 +593,15 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 	}
 	hostConfig := c.GetCreateHostConfig()
 	networkConfig := client.GetNetworkConfig(c)
+	macAddress, err := client.configuredMacAddress(bg, c)
+	if err != nil {
+		log.WithError(err).Warnf("Could not find out whether %s has a fixed MAC address. If it had one, it gets a new one.", c.Name())
+	}
+	endpointMacAddress := macAddress
+	if versions.LessThan(client.api.ClientVersion(), endpointMacAPIVersion) {
+		endpointMacAddress = nil // see createWithMacAddress
+	}
+	keepConfiguredMacAddress(networkConfig.EndpointsConfig, endpointMacAddress)
 
 	// Older engines accept only one network when creating a container, so the
 	// rest are connected afterwards.
@@ -627,15 +616,21 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 
 	log.Infof("Creating %s", name)
 
-	createdContainer, err := client.api.ContainerCreate(bg, config, hostConfig, firstNetworkConfig, nil, name)
+	createdContainer, err := client.create(bg, sdkClient.ContainerCreateOptions{
+		Config:           config,
+		HostConfig:       hostConfig,
+		NetworkingConfig: firstNetworkConfig,
+		Name:             strings.TrimPrefix(name, "/"),
+	}, macAddress)
 	if err != nil {
 		return "", err
 	}
-	createdContainerID := t.ContainerID(createdContainer.ID)
+	createdContainerID := t.ContainerID(createdContainer)
 
 	if !hostConfig.NetworkMode.IsHost() {
 		if !ownsFirst && firstNetwork != "" {
-			if err := client.api.NetworkDisconnect(bg, firstNetwork, createdContainer.ID, true); err != nil {
+			if _, err := client.api.NetworkDisconnect(bg, firstNetwork,
+				sdkClient.NetworkDisconnectOptions{Container: createdContainer, Force: true}); err != nil {
 				return createdContainerID, err
 			}
 		}
@@ -644,7 +639,8 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 			if ownsFirst && k == firstNetwork {
 				continue
 			}
-			if err := client.api.NetworkConnect(bg, k, createdContainer.ID, v); err != nil {
+			if _, err := client.api.NetworkConnect(bg, k,
+				sdkClient.NetworkConnectOptions{Container: createdContainer, EndpointConfig: v}); err != nil {
 				return createdContainerID, err
 			}
 		}
@@ -658,11 +654,11 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 
 }
 
-func (client dockerClient) doStartContainer(bg context.Context, c t.Container, creation container.CreateResponse) error {
+func (client dockerClient) doStartContainer(bg context.Context, c t.Container, id string) error {
 	name := c.Name()
 
-	log.Debugf("Starting container %s (%s)", name, t.ContainerID(creation.ID).ShortID())
-	err := client.api.ContainerStart(bg, creation.ID, container.StartOptions{})
+	log.Debugf("Starting container %s (%s)", name, t.ContainerID(id).ShortID())
+	_, err := client.api.ContainerStart(bg, id, sdkClient.ContainerStartOptions{})
 	if err != nil {
 		return err
 	}
@@ -672,14 +668,15 @@ func (client dockerClient) doStartContainer(bg context.Context, c t.Container, c
 func (client dockerClient) RenameContainer(c t.Container, newName string) error {
 	bg := context.Background()
 	log.Debugf("Renaming container %s (%s) to %s", c.Name(), c.ID().ShortID(), newName)
-	return client.api.ContainerRename(bg, string(c.ID()), newName)
+	_, err := client.api.ContainerRename(bg, string(c.ID()), sdkClient.ContainerRenameOptions{NewName: newName})
+	return err
 }
 
 // GetContainerHealth inspects the container and reports its current run state and
 // Docker health status. HealthState.Status is empty when the image defines no
 // HEALTHCHECK.
 func (client dockerClient) GetContainerHealth(id t.ContainerID) (t.HealthState, error) {
-	info, err := client.api.ContainerInspect(context.Background(), string(id))
+	info, err := client.inspect(context.Background(), string(id))
 	if err != nil {
 		return t.HealthState{}, err
 	}
@@ -690,7 +687,9 @@ func (client dockerClient) GetContainerHealth(id t.ContainerID) (t.HealthState, 
 		hs.Restarting = info.State.Restarting
 		hs.ExitCode = info.State.ExitCode
 		if info.State.Health != nil {
-			hs.Status = info.State.Health.Status
+			if status := info.State.Health.Status; status != container.NoHealthcheck {
+				hs.Status = string(status)
+			}
 		}
 	}
 	return hs, nil
@@ -709,10 +708,10 @@ func (client dockerClient) IsContainerStale(container t.Container, params t.Upda
 }
 
 func (client dockerClient) HasNewImage(ctx context.Context, container t.Container) (hasNew bool, latestImage t.ImageID, err error) {
-	currentImageID := t.ImageID(container.ContainerInfo().ContainerJSONBase.Image)
+	currentImageID := t.ImageID(container.ContainerInfo().Image)
 	imageName := container.ImageName()
 
-	newImageInfo, _, err := client.api.ImageInspectWithRaw(ctx, imageName)
+	newImageInfo, err := client.api.ImageInspect(ctx, imageName)
 	if err != nil {
 		return false, currentImageID, err
 	}
@@ -777,8 +776,9 @@ func (client dockerClient) PullImage(ctx context.Context, container t.Container)
 	}
 
 	defer response.Close()
-	// the pull request will be aborted prematurely unless the response is read
-	if _, err = io.ReadAll(response); err != nil {
+	// The pull is aborted unless the response is read. A pull that fails halfway
+	// reports it there.
+	if err = response.Wait(ctx); err != nil {
 		log.Error(err)
 		return err
 	}
@@ -791,14 +791,14 @@ func (client dockerClient) RemoveImageByID(id t.ImageID) error {
 	items, err := client.api.ImageRemove(
 		context.Background(),
 		string(id),
-		types.ImageRemoveOptions{
+		sdkClient.ImageRemoveOptions{
 			Force: true,
 		})
 
 	if log.IsLevelEnabled(log.DebugLevel) {
 		deleted := strings.Builder{}
 		untagged := strings.Builder{}
-		for _, item := range items {
+		for _, item := range items.Items {
 			if item.Deleted != "" {
 				if deleted.Len() > 0 {
 					deleted.WriteString(`, `)
@@ -824,42 +824,29 @@ func (client dockerClient) ExecuteCommand(containerID t.ContainerID, command str
 	clog := log.WithField("containerID", containerID)
 
 	// Create the exec
-	execConfig := types.ExecConfig{
-		Tty:    true,
-		Detach: false,
-		Cmd:    []string{"sh", "-c", command},
-	}
-
-	exec, err := client.api.ContainerExecCreate(bg, string(containerID), execConfig)
-	if err != nil {
-		return false, err
-	}
-
-	response, attachErr := client.api.ContainerExecAttach(bg, exec.ID, types.ExecStartCheck{
-		Tty:    true,
-		Detach: false,
+	exec, err := client.api.ExecCreate(bg, string(containerID), sdkClient.ExecCreateOptions{
+		TTY:          true,
+		AttachStdout: true,
+		AttachStderr: true,
+		Cmd:          []string{"sh", "-c", command},
 	})
-	if attachErr != nil {
-		clog.Errorf("Failed to extract command exec logs: %v", attachErr)
-	}
-
-	// Run the exec
-	execStartCheck := types.ExecStartCheck{Detach: false, Tty: true}
-	err = client.api.ContainerExecStart(bg, exec.ID, execStartCheck)
 	if err != nil {
 		return false, err
 	}
+
+	// Attaching also starts the exec. Reading returns when the command is done.
+	response, err := client.api.ExecAttach(bg, exec.ID, sdkClient.ExecAttachOptions{TTY: true})
+	if err != nil {
+		return false, err
+	}
+	defer response.Close()
 
 	var output string
-	if attachErr == nil {
-		defer response.Close()
-		var writer bytes.Buffer
-		written, err := writer.ReadFrom(response.Reader)
-		if err != nil {
-			clog.Error(err)
-		} else if written > 0 {
-			output = strings.TrimSpace(writer.String())
-		}
+	var writer bytes.Buffer
+	if written, err := writer.ReadFrom(response.Reader); err != nil {
+		clog.Error(err)
+	} else if written > 0 {
+		output = strings.TrimSpace(writer.String())
 	}
 
 	// Inspect the exec to get the exit code and print a message if the
@@ -885,12 +872,12 @@ func (client dockerClient) waitForExecOrTimeout(bg context.Context, ID string, e
 	}
 
 	for {
-		execInspect, err := client.api.ContainerExecInspect(ctx, ID)
+		execInspect, err := client.api.ExecInspect(ctx, ID, sdkClient.ExecInspectOptions{})
 
 		//goland:noinspection GoNilness
 		log.WithFields(log.Fields{
 			"exit-code":    execInspect.ExitCode,
-			"exec-id":      execInspect.ExecID,
+			"exec-id":      execInspect.ID,
 			"running":      execInspect.Running,
 			"container-id": execInspect.ContainerID,
 		}).Debug("Awaiting timeout or completion")
@@ -927,7 +914,7 @@ func (client dockerClient) waitForStopOrTimeout(c t.Container, waitTime time.Dur
 		case <-timeout:
 			return nil
 		default:
-			if ci, err := client.api.ContainerInspect(bg, string(c.ID())); err != nil {
+			if ci, err := client.inspect(bg, string(c.ID())); err != nil {
 				return err
 			} else if !ci.State.Running {
 				return nil

@@ -1,6 +1,8 @@
 package rest
 
 import (
+	dockerContainer "github.com/moby/moby/api/types/container"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	dockerContainer "github.com/docker/docker/api/types/container"
 	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
 	"github.com/grio-co/lighthouse/v2/pkg/api/store"
 	"github.com/grio-co/lighthouse/v2/pkg/config"
