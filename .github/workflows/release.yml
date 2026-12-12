@@ -22,7 +22,7 @@ jobs:
           go-version: 1.27.x
       - uses: dominikh/staticcheck-action@ba605356b4b29a60e87ab9404b712f3461e566dc #v1.3.0
         with:
-          version: "2026.1"
+          version: "2026.2.2"
           install-go: "false" # Use the Go version set up above
 
   # Detect whether container-registry secrets are configured. Image publishing is
