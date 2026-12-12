@@ -3,6 +3,7 @@ package actions
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/grioghar/lighthouse/internal/util"
@@ -37,6 +38,7 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 	}
 
 	staleCheckFailed := 0
+	newestImages := make(map[types.ContainerID]types.ImageID, len(containers))
 
 	for i, targetContainer := range containers {
 		stale, newestImage, err := client.IsContainerStale(targetContainer, params)
@@ -53,6 +55,11 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 					log.Tracef("Image config: %#v", imageInfo.Config)
 				}
 			}
+		}
+
+		newestImages[targetContainer.ID()] = newestImage
+		if rejected, ok := rejectedImages.Load(targetContainer.Name()); ok && err == nil && shouldUpdate && rejected == newestImage {
+			err = errRejectedImage
 		}
 
 		if err != nil {
@@ -81,16 +88,23 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 	for _, c := range containers {
 		if !c.IsMonitorOnly(params) {
 			containersToUpdate = append(containersToUpdate, c)
-			progress.MarkForUpdate(c.ID())
+			// Leave the others alone: marking one that was skipped would hide
+			// why, and report it as up to date.
+			if c.ToRestart() {
+				progress.MarkForUpdate(c.ID())
+			}
 		}
 	}
 
 	if params.RollingRestart {
-		progress.UpdateFailed(performRollingRestart(containersToUpdate, client, params))
+		failed := performRollingRestart(containersToUpdate, client, params)
+		rememberRejected(containersToUpdate, newestImages, failed)
+		progress.UpdateFailed(failed)
 	} else {
 		failedStop, stoppedImages := stopContainersInReversedOrder(containersToUpdate, client, params)
 		progress.UpdateFailed(failedStop)
 		failedStart := restartContainersInSortedOrder(containersToUpdate, client, params, stoppedImages)
+		rememberRejected(containersToUpdate, newestImages, failedStart)
 		progress.UpdateFailed(failedStart)
 	}
 
@@ -171,7 +185,12 @@ func stopStaleContainer(container types.Container, client container.Client, para
 		}
 	}
 
-	if err := client.StopContainer(container, params.Timeout); err != nil {
+	stop := client.SetAsideContainer
+	if params.NoRestart {
+		// Nothing will replace the container, so there is no reason to keep it.
+		stop = client.StopContainer
+	}
+	if err := stop(container, params.Timeout); err != nil {
 		log.Error(err)
 		return err
 	}
@@ -226,57 +245,71 @@ func restartStaleContainer(container types.Container, client container.Client, p
 		}
 	}
 
-	if !params.NoRestart {
-		newContainerID, err := client.StartContainer(container)
-		if err != nil {
-			log.Error(err)
-			return err
-		}
-		if container.ToRestart() && params.LifecycleHooks {
-			lifecycle.ExecutePostUpdateCommand(client, newContainerID)
-		}
-		// Health-gated rollback: if an updated container fails to come up
-		// healthy, restore the previous image so a bad release can't take a
-		// service down. The lighthouse container itself is excluded since it
-		// can't supervise its own replacement.
-		if params.HealthGated && container.IsStale() && !container.IsWatchtower() {
-			if err := verifyHealthOrRollback(client, container, newContainerID, params); err != nil {
-				return err
-			}
-		}
+	if params.NoRestart {
+		return nil
+	}
+
+	newContainerID, err := client.StartContainer(container)
+	if err != nil {
+		log.Error(err)
+		return restorePrevious(client, container, newContainerID, fmt.Errorf("could not be started after update: %w", err))
+	}
+	if container.ToRestart() && params.LifecycleHooks {
+		lifecycle.ExecutePostUpdateCommand(client, newContainerID)
+	}
+
+	// The lighthouse container can't supervise its own replacement. The new
+	// instance removes the old one when it starts.
+	if container.IsWatchtower() {
+		return nil
+	}
+
+	// Health-gated rollback: if an updated container fails to come up healthy,
+	// bring the previous one back so a bad release can't take a service down.
+	if params.HealthGated && container.IsStale() && !waitForContainerHealth(client, newContainerID, params.HealthTimeout) {
+		return restorePrevious(client, container, newContainerID, errUnhealthy)
+	}
+
+	if err := client.DiscardContainer(container); err != nil {
+		log.WithError(err).Warnf("Updated %s, but could not remove the previous container", container.Name())
 	}
 	return nil
 }
 
-// verifyHealthOrRollback waits for the freshly-started container to become
-// healthy. If it does not, it stops the unhealthy container and recreates it
-// from the previous image, returning an error so the update is reported as
-// failed (and the previous image is not cleaned up).
-func verifyHealthOrRollback(client container.Client, c types.Container, newContainerID types.ContainerID, params types.UpdateParams) error {
+// errUnhealthy marks an update that was undone because the new image does not
+// work, as opposed to one that failed for a reason that may pass.
+var errUnhealthy = errors.New("was unhealthy after update")
+
+// restorePrevious puts the previous container back after a failed update. It
+// always returns an error, so that the update is reported as failed and the
+// previous image is not cleaned up.
+func restorePrevious(client container.Client, c types.Container, replacement types.ContainerID, cause error) error {
 	clog := log.WithField("container", c.Name())
-	if waitForContainerHealth(client, newContainerID, params.HealthTimeout) {
-		clog.Debug("Updated container reported healthy")
-		return nil
+	clog.Warnf("The updated container %v; rolling back to the previous one", cause)
+
+	if err := client.RestoreContainer(c, replacement); err != nil {
+		clog.WithError(err).Error("Rollback failed, the container needs attention")
+		return fmt.Errorf("container %q %w; rolling back failed: %v", c.Name(), cause, err)
 	}
 
-	previousImage := c.ImageID()
-	clog.Warnf("Updated container did not become healthy; rolling back to previous image %s", previousImage.ShortID())
+	clog.Warnf("Rolled back to the previous image %s", c.SafeImageID().ShortID())
+	return fmt.Errorf("container %q %w; rolled back to the previous image %s", c.Name(), cause, c.SafeImageID().ShortID())
+}
 
-	if newContainer, err := client.GetContainer(newContainerID); err != nil {
-		clog.WithError(err).Error("Rollback: could not inspect the unhealthy container")
-	} else if err := client.StopContainer(newContainer, params.Timeout); err != nil {
-		clog.WithError(err).Error("Rollback: could not stop the unhealthy container")
+// rejectedImages remembers, by container name, the image that was last rolled
+// back. Without it every scan would stop the service to try the same broken
+// image again. It is not persisted: a restart of Lighthouse allows one retry.
+var rejectedImages sync.Map
+
+// errRejectedImage explains why an available update is not applied.
+var errRejectedImage = errors.New("the newest image was already rolled back; waiting for a newer one")
+
+func rememberRejected(containers []types.Container, newest map[types.ContainerID]types.ImageID, failed map[types.ContainerID]error) {
+	for _, c := range containers {
+		if errors.Is(failed[c.ID()], errUnhealthy) && newest[c.ID()] != "" {
+			rejectedImages.Store(c.Name(), newest[c.ID()])
+		}
 	}
-
-	if previousImage == "" {
-		return fmt.Errorf("container %q was unhealthy after update and no previous image was available to roll back to", c.Name())
-	}
-
-	if _, err := client.StartContainerWithImage(c, previousImage); err != nil {
-		return fmt.Errorf("container %q was unhealthy after update and rollback to %s failed: %w", c.Name(), previousImage.ShortID(), err)
-	}
-
-	return fmt.Errorf("container %q was unhealthy after update; rolled back to previous image %s", c.Name(), previousImage.ShortID())
 }
 
 // waitForContainerHealth polls the container until it is healthy, fails, or the

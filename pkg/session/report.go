@@ -79,7 +79,9 @@ func NewReport(progress Progress) types.Report {
 		}
 
 		report.scanned = append(report.scanned, update)
-		if update.newImage == update.oldImage {
+		// A container can fail without having a new image, when it is restarted
+		// because of one it depends on.
+		if update.newImage == update.oldImage && update.state != FailedState {
 			update.state = FreshState
 			report.fresh = append(report.fresh, update)
 			continue
