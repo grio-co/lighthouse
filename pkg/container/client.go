@@ -38,6 +38,7 @@ type Client interface {
 	SetAsideContainer(t.Container, time.Duration) error
 	RestoreContainer(c t.Container, replacement t.ContainerID) error
 	DiscardContainer(t.Container) error
+	RecoverContainers(t.Filter) error
 	GetContainerHealth(t.ContainerID) (t.HealthState, error)
 	ProbeContainer(id t.ContainerID, address string) error
 	RenameContainer(t.Container, string) error
@@ -246,14 +247,25 @@ func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) e
 // setAsideMarker is part of the name of every container kept by SetAsideContainer.
 const setAsideMarker = ".lighthouse-old."
 
+// notRunningSuffix ends the name of a kept container that wasn't running before
+// the update, so that RecoverContainers doesn't start it.
+const notRunningSuffix = ".stopped"
+
 func setAsideName(c t.Container) string {
-	return strings.TrimPrefix(c.Name(), "/") + setAsideMarker + c.ID().ShortID()
+	name := strings.TrimPrefix(c.Name(), "/") + setAsideMarker + c.ID().ShortID()
+	if !c.IsRunning() {
+		name += notRunningSuffix
+	}
+	return name
 }
 
-// SetAsideContainer stops a container and renames it, which frees its name,
+// SetAsideContainer renames a container and stops it, which frees its name,
 // ports and addresses for a replacement. The container itself is kept, so that
 // RestoreContainer can bring it back exactly as it was. Once the replacement is
 // known to work, DiscardContainer removes it.
+//
+// Renaming comes first. If Lighthouse is killed at any point after that, the
+// name tells RecoverContainers what to bring back.
 //
 // A container with AutoRemove set can't be kept, as the engine deletes it when
 // it stops.
@@ -265,40 +277,124 @@ func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duratio
 	bg := context.Background()
 	id := string(c.ID())
 
-	if c.IsRunning() {
-		signal := c.StopSignal()
-		if signal == "" {
-			signal = defaultStopSignal
-		}
-		log.Infof("Stopping %s (%s) with %s", c.Name(), c.ID().ShortID(), signal)
-		if err := client.api.ContainerKill(bg, id, signal); err != nil {
-			return err
-		}
-		if err := client.waitForStopOrTimeout(c, timeout); err != nil {
-			return err
-		}
-		// This kills a container that ignored the signal. It also tells the
-		// engine that the stop was deliberate, which a custom stop signal does
-		// not, so that a restart policy can't start the container again.
-		now := 0
-		if err := client.api.ContainerStop(bg, id, container.StopOptions{Timeout: &now}); err != nil {
-			return client.undoSetAside(c, err)
-		}
-	}
-
 	log.Debugf("Keeping %s as %s until its replacement runs", c.Name(), setAsideName(c))
 	if err := client.api.ContainerRename(bg, id, setAsideName(c)); err != nil {
+		return err
+	}
+	if !c.IsRunning() {
+		return nil
+	}
+
+	signal := c.StopSignal()
+	if signal == "" {
+		signal = defaultStopSignal
+	}
+	log.Infof("Stopping %s (%s) with %s", c.Name(), c.ID().ShortID(), signal)
+	if err := client.api.ContainerKill(bg, id, signal); err != nil {
+		return client.undoSetAside(c, err)
+	}
+	if err := client.waitForStopOrTimeout(c, timeout); err != nil {
+		return client.undoSetAside(c, err)
+	}
+	// This kills a container that ignored the signal. It also tells the
+	// engine that the stop was deliberate, which a custom stop signal does
+	// not, so that a restart policy can't start the container again.
+	now := 0
+	if err := client.api.ContainerStop(bg, id, container.StopOptions{Timeout: &now}); err != nil {
 		return client.undoSetAside(c, err)
 	}
 	return nil
 }
 
-// undoSetAside starts a container again that was stopped but not replaced.
+// undoSetAside brings back a container that was set aside but not replaced.
 func (client dockerClient) undoSetAside(c t.Container, cause error) error {
-	if err := client.startAgain(c); err != nil {
-		return fmt.Errorf("%w; starting it again also failed: %v", cause, err)
+	if err := client.RestoreContainer(c, ""); err != nil {
+		return fmt.Errorf("%w; bringing it back also failed: %v", cause, err)
 	}
 	return cause
+}
+
+// RecoverContainers brings back the containers that an update set aside and
+// never finished replacing, because Lighthouse was stopped in the middle. It
+// must not run while another update is in progress.
+//
+// If something has run under the container's name since, that is left alone: it
+// may be a finished update, or the user's own repair.
+func (client dockerClient) RecoverContainers(fn t.Filter) error {
+	bg := context.Background()
+	all, err := client.api.ContainerList(bg, container.ListOptions{All: true})
+	if err != nil {
+		return err
+	}
+
+	var failures []error
+	for _, summary := range all {
+		name, wasRunning, ok := parseSetAsideName(t.ContainerID(summary.ID), summary.Names)
+		if !ok {
+			continue
+		}
+		c, err := client.GetContainer(t.ContainerID(summary.ID))
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
+		keptAs := strings.TrimPrefix(c.Name(), "/")
+		c.ContainerInfo().Name = "/" + name
+		if !fn(c) {
+			continue
+		}
+		if err := client.recoverContainer(c, keptAs, wasRunning); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func (client dockerClient) recoverContainer(c t.Container, keptAs string, wasRunning bool) error {
+	bg := context.Background()
+	name := strings.TrimPrefix(c.Name(), "/")
+
+	current, err := client.api.ContainerInspect(bg, name)
+	if err != nil && !sdkClient.IsErrNotFound(err) {
+		return err
+	}
+	// The engine also looks containers up by the start of their ID.
+	if err == nil && strings.TrimPrefix(current.Name, "/") == name {
+		if current.State == nil || current.State.Status != "created" {
+			log.Warnf("An update of %s was interrupted, but a newer container has run under that name. "+
+				"The previous one is kept as %s. Remove it if you don't need it.", name, keptAs)
+			return nil
+		}
+		// The replacement was created but never started.
+		if err := client.api.ContainerRemove(bg, current.ID, container.RemoveOptions{}); err != nil {
+			return fmt.Errorf("removing the unfinished replacement: %w", err)
+		}
+	}
+
+	log.Warnf("An update of %s was interrupted. Bringing the previous container back.", name)
+	if err := client.api.ContainerRename(bg, string(c.ID()), name); err != nil {
+		return err
+	}
+	if !wasRunning || c.IsRunning() {
+		return nil
+	}
+	return client.startAgain(c)
+}
+
+// parseSetAsideName returns the original name of a container that was set aside,
+// and whether it was running before.
+func parseSetAsideName(id t.ContainerID, names []string) (original string, wasRunning, ok bool) {
+	for _, name := range names {
+		original, rest, found := strings.Cut(strings.TrimPrefix(name, "/"), setAsideMarker)
+		if !found || original == "" {
+			continue
+		}
+		shortID, stopped := strings.CutSuffix(rest, notRunningSuffix)
+		if shortID == id.ShortID() {
+			return original, !stopped, true
+		}
+	}
+	return "", false, false
 }
 
 // RestoreContainer undoes an update: it removes the replacement, if one was

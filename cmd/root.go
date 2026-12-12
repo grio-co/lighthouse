@@ -22,6 +22,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/config"
 	"github.com/grio-co/lighthouse/v2/pkg/container"
 	"github.com/grio-co/lighthouse/v2/pkg/filters"
+	"github.com/grio-co/lighthouse/v2/pkg/hostenv"
 	"github.com/grio-co/lighthouse/v2/pkg/metrics"
 	"github.com/grio-co/lighthouse/v2/pkg/notifications"
 	t "github.com/grio-co/lighthouse/v2/pkg/types"
@@ -210,7 +211,17 @@ func Run(c *cobra.Command, names []string) {
 		logNotifyExit(err)
 	}
 
+	// Only one instance of a scope is left once the excess ones are stopped, so
+	// recovery comes after that.
+	recoverInterrupted := func() {
+		if settingsStore.Get().MonitorOnly {
+			return
+		}
+		actions.RecoverInterrupted(client, filter, scope, hostenv.InDockerContainer())
+	}
+
 	if runOnce {
+		recoverInterrupted()
 		writeStartupMessage(c, time.Time{}, filterDesc)
 		runUpdatesWithNotifications(filter, store.TriggerStartup)
 		notifier.Close()
@@ -221,6 +232,7 @@ func Run(c *cobra.Command, names []string) {
 	if err := actions.CheckForMultipleWatchtowerInstances(client, cleanup, scope); err != nil {
 		logNotifyExit(err)
 	}
+	recoverInterrupted()
 
 	// The lock is shared between the scheduler and the HTTP API. It only allows one update to run at a time.
 	updateLock := make(chan bool, 1)

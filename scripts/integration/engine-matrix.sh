@@ -217,6 +217,24 @@ lighthouse --health-timeout 5s
 expect "revision" 12 "$(field '{{index .Config.Labels "rev"}}')"
 expect_no_leftovers
 
+log "an interrupted update is undone at the next start"
+before=$(field '{{.Id}}')
+kept=app.lighthouse-old.${before:0:12}
+# Killed after the replacement was created, but before it was started.
+e stop -t 1 app >/dev/null
+e rename app "$kept"
+e create --name app --network appnet "$APP:latest" >/dev/null
+lighthouse
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+expect_no_leftovers
+# Killed while the container was still stopping.
+e rename app "$kept"
+lighthouse
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+expect_no_leftovers
+
 log "an assigned MAC address is not turned into a fixed one"
 e rm -f app >/dev/null
 publish 6

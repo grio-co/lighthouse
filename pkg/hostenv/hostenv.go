@@ -111,6 +111,10 @@ func Detect(ctx context.Context, r execx.Runner) Env {
 	return e
 }
 
+// InDockerContainer reports whether this process runs in a Docker or Podman
+// container.
+func InDockerContainer() bool { return detectKind() == KindDocker }
+
 // detectKind reads the markers each runtime leaves behind. They are checked in
 // order of specificity: an OCI guest is an LXC guest, and a Kubernetes pod is
 // a container, so the narrower marker has to win.
@@ -132,6 +136,10 @@ func detectKind() Kind {
 	}
 	if os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
 		return KindK8s
+	}
+	// Podman's marker. It has no /.dockerenv.
+	if fileExists("/run/.containerenv") {
+		return KindDocker
 	}
 	// The classic Docker marker. Still the most reliable one for containers
 	// that are not running systemd, which is most of them.

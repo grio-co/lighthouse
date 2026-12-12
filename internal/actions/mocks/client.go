@@ -35,6 +35,8 @@ type TestData struct {
 	// SetAsideCount and DiscardedCount count the calls for previous containers.
 	SetAsideCount  int
 	DiscardedCount int
+	// RecoverCount counts RecoverContainers calls.
+	RecoverCount int
 }
 
 // TriedToRemoveImage is a test helper function to check whether RemoveImageByID has been called
@@ -84,6 +86,12 @@ func (client MockClient) RestoreContainer(_ t.Container, _ t.ContainerID) error 
 // DiscardContainer is a mock method
 func (client MockClient) DiscardContainer(_ t.Container) error {
 	client.TestData.DiscardedCount++
+	return nil
+}
+
+// RecoverContainers is a mock method that counts its calls
+func (client MockClient) RecoverContainers(_ t.Filter) error {
+	client.TestData.RecoverCount++
 	return nil
 }
 
