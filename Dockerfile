@@ -4,10 +4,11 @@
 # git URL previously failed with "open Dockerfile: no such file or directory"
 # because the Dockerfiles only lived under dockerfiles/.)
 #
-# For the release image that copies a pre-built binary, see dockerfiles/Dockerfile.
+# This is also the published image. The one with an ssh client, for Proxmox, is
+# dockerfiles/Dockerfile.agent. Building either needs BuildKit, Docker's default.
 #
 # Optionally override the embedded version: --build-arg VERSION=v1.2.3
-FROM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
 ARG VERSION=docker
 
@@ -21,8 +22,11 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -a \
-    -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
+# Compile on the build machine for the target: far faster than emulating it.
+ARG TARGETOS TARGETARCH TARGETVARIANT
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
+    go build -trimpath \
+    -ldflags "-s -w -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
     -o /out/lighthouse .
 
 FROM scratch

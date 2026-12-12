@@ -1,218 +1,94 @@
-name: Release (Production)
+# Pushing a version tag publishes the images and prepares a draft release.
+# Pull requests that touch the release, and manual runs, do everything except
+# publish: the images go to a registry that only exists during the run.
+name: Release
 
 on:
-  workflow_dispatch: {}
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
-      - '**/v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/images.yml
+      - Dockerfile
+      - dockerfiles/Dockerfile.agent
+      - scripts/release/**
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: 1.27.x
-      - uses: dominikh/staticcheck-action@ba605356b4b29a60e87ab9404b712f3461e566dc #v1.3.0
-        with:
-          version: "2026.2.2"
-          install-go: "false" # Use the Go version set up above
-
-  # Detect whether container-registry secrets are configured. Image publishing is
-  # skipped on forks that don't have them, so tagging a release still succeeds.
-  check-secrets:
-    name: Check registry secrets
-    runs-on: ubuntu-latest
-    outputs:
-      can_publish: ${{ steps.check.outputs.can_publish }}
-    steps:
-      - id: check
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-        run: |
-          if [ -n "$DOCKERHUB_USERNAME" ]; then
-            echo "can_publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "can_publish=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::DOCKERHUB_USERNAME secret not set — skipping image publishing for this release."
-          fi
-
   test:
     name: Test
-    strategy:
-      matrix:
-        go-version:
-          - 1.27.x
-        platform:
-          - ubuntu-latest
-          - macos-latest
-          - windows-latest
-    runs-on: ${{ matrix.platform }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: 1.27.x
-      - name: Run tests
-        run: |
-          go test ./... -coverprofile coverage.out
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs:
-      - test
-      - lint
-      - check-secrets
-    if: needs.check-secrets.outputs.can_publish == 'true'
-    env:
-      CGO_ENABLED: 0
-      TAG: ${{ github.ref_name }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: 1.27.x
-      - name: Login to Docker Hub
-        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc #v2
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Login to GHCR
-        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc #v2
-        with:
-          username: ${{ secrets.BOT_USERNAME }}
-          password: ${{ secrets.BOT_GHCR_PAT }}
-          registry: ghcr.io
-      - name: Build
-        uses: goreleaser/goreleaser-action@7ec5c2b0c6cdda6e8bbb49444bc797dd33d74dd8 #v3
-        with:
-          version: v0.155.0
-          args: --debug
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Enable experimental docker features
-        run: |
-          mkdir -p ~/.docker/ && \
-          echo '{"experimental": "enabled"}' > ~/.docker/config.json
-      - name: Create manifest for version
-        run: |
-          export DH_TAG=$(git tag --points-at HEAD | sed 's/^v*//')
-          docker manifest create \
-            grioghar/lighthouse:$DH_TAG \
-            grioghar/lighthouse:amd64-$DH_TAG \
-            grioghar/lighthouse:i386-$DH_TAG \
-            grioghar/lighthouse:armhf-$DH_TAG \
-            grioghar/lighthouse:arm64v8-$DH_TAG
-          docker manifest create \
-            ghcr.io/grioghar/lighthouse:$DH_TAG \
-            ghcr.io/grioghar/lighthouse:amd64-$DH_TAG \
-            ghcr.io/grioghar/lighthouse:i386-$DH_TAG \
-            ghcr.io/grioghar/lighthouse:armhf-$DH_TAG \
-            ghcr.io/grioghar/lighthouse:arm64v8-$DH_TAG
-      - name: Annotate manifest for version
-        run: |
-          for REPO in '' ghcr.io/ ; do
-          
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:$(echo $TAG | sed 's/^v*//') \
-            ${REPO}grioghar/lighthouse:i386-$(echo $TAG | sed 's/^v*//') \
-            --os linux \
-            --arch 386
-          
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:$(echo $TAG | sed 's/^v*//') \
-            ${REPO}grioghar/lighthouse:armhf-$(echo $TAG | sed 's/^v*//') \
-            --os linux \
-            --arch arm
-      
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:$(echo $TAG | sed 's/^v*//') \
-            ${REPO}grioghar/lighthouse:arm64v8-$(echo $TAG | sed 's/^v*//') \
-            --os linux \
-            --arch arm64 \
-            --variant v8
-            
-            done
-      - name: Create manifest for latest
-        run: |
-          docker manifest create \
-            grioghar/lighthouse:latest \
-            grioghar/lighthouse:amd64-latest \
-            grioghar/lighthouse:i386-latest \
-            grioghar/lighthouse:armhf-latest \
-            grioghar/lighthouse:arm64v8-latest
-          docker manifest create \
-            ghcr.io/grioghar/lighthouse:latest \
-            ghcr.io/grioghar/lighthouse:amd64-latest \
-            ghcr.io/grioghar/lighthouse:i386-latest \
-            ghcr.io/grioghar/lighthouse:armhf-latest \
-            ghcr.io/grioghar/lighthouse:arm64v8-latest
-      - name: Annotate manifest for latest
-        run: |
-          for REPO in '' ghcr.io/ ; do
-
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:latest \
-            ${REPO}grioghar/lighthouse:i386-latest \
-            --os linux \
-            --arch 386
-      
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:latest \
-            ${REPO}grioghar/lighthouse:armhf-latest \
-            --os linux \
-            --arch arm
-            
-          docker manifest annotate \
-            ${REPO}grioghar/lighthouse:latest \
-            ${REPO}grioghar/lighthouse:arm64v8-latest \
-            --os linux \
-            --arch arm64 \
-            --variant v8
-
-          done
-      - name: Push manifests to Dockerhub
-        env:
-          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKER_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          docker login -u $DOCKER_USER -p $DOCKER_TOKEN && \
-            docker manifest push grioghar/lighthouse:$(echo $TAG | sed 's/^v*//') && \
-            docker manifest push grioghar/lighthouse:latest
-      - name: Push manifests to GitHub Container Registry
-        env:
-          DOCKER_USER: ${{ secrets.BOT_USERNAME }}
-          DOCKER_TOKEN: ${{ secrets.BOT_GHCR_PAT }}
-        run: |
-          docker login -u $DOCKER_USER -p $DOCKER_TOKEN ghcr.io && \
-            docker manifest push ghcr.io/grioghar/lighthouse:$(echo $TAG | sed 's/^v*//') && \
-            docker manifest push ghcr.io/grioghar/lighthouse:latest
-
-  renew-docs:
-    name: Refresh pkg.go.dev
-    needs: build
     runs-on: ubuntu-latest
     steps:
-    - name: Pull new module version
-      uses: andrewslotin/go-proxy-pull-action@50fea06a976087614babb9508e5c528b464f4645 #master@2022-10-14
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+      - name: Test
+        run: go vet ./... && go test ./...
 
-  
-  
+  engines:
+    name: Engines
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/integration.yml
 
-  
+  rehearse:
+    name: Rehearse
+    if: github.event_name != 'push'
+    needs: test
+    uses: ./.github/workflows/images.yml
+    with:
+      publish: false
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: [test, engines]
+    uses: ./.github/workflows/images.yml
+    with:
+      publish: true
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # sign with the identity of this workflow
+
+  draft-release:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the draft
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          cache: false
+      - name: Build and draft
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
