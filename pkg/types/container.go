@@ -64,6 +64,7 @@ type Container interface {
 	GetLifecyclePostCheckCommand() string
 	GetLifecyclePreUpdateCommand() string
 	GetLifecyclePostUpdateCommand() string
+	Probe() string
 	VerifyConfiguration() error
 	SetStale(bool)
 	IsStale() bool

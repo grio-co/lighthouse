@@ -62,6 +62,14 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 			err = errRejectedImage
 		}
 
+		// A probe that fails already can't tell whether the update works, and
+		// every update would be rolled back.
+		if address := targetContainer.Probe(); err == nil && shouldUpdate && address != "" && !isStopped(targetContainer) {
+			if probeErr := client.ProbeContainer(targetContainer.ID(), address); probeErr != nil {
+				err = fmt.Errorf("its probe fails before the update, so the result could not be checked: %w", probeErr)
+			}
+		}
+
 		if err != nil {
 			log.Infof("Unable to update container %q: %v. Proceeding to next.", targetContainer.Name(), err)
 			stale = false
@@ -266,14 +274,91 @@ func restartStaleContainer(container types.Container, client container.Client, p
 
 	// Health-gated rollback: if an updated container fails to come up healthy,
 	// bring the previous one back so a bad release can't take a service down.
-	if params.HealthGated && container.IsStale() && !waitForContainerHealth(client, newContainerID, params.HealthTimeout) {
-		return restorePrevious(client, container, newContainerID, errUnhealthy)
+	// A probe on the container asks for this by itself.
+	if (params.HealthGated || container.Probe() != "") && container.IsStale() && !staysStopped(client, container, newContainerID) {
+		if err := verifyUpdated(client, container, newContainerID, params.HealthTimeout); err != nil {
+			return restorePrevious(client, container, newContainerID, err)
+		}
 	}
 
 	if err := client.DiscardContainer(container); err != nil {
 		log.WithError(err).Warnf("Updated %s, but could not remove the previous container", container.Name())
 	}
 	return nil
+}
+
+// isStopped reports whether the container wasn't running before the update.
+func isStopped(c types.Container) bool {
+	info := c.ContainerInfo()
+	return info != nil && info.ContainerJSONBase != nil && info.State != nil && !info.State.Running
+}
+
+// staysStopped reports whether a container that wasn't running was updated
+// without starting it. There is nothing to check then.
+func staysStopped(client container.Client, previous types.Container, id types.ContainerID) bool {
+	if !isStopped(previous) {
+		return false
+	}
+	hs, err := client.GetContainerHealth(id)
+	return err == nil && !hs.Running && !hs.Restarting
+}
+
+// verifyUpdated waits for an updated container to work. The error wraps
+// errUnhealthy and says what is wrong.
+func verifyUpdated(client container.Client, c types.Container, id types.ContainerID, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = defaultHealthTimeout
+	}
+	if c.Probe() != "" {
+		return waitForProbe(client, id, c.Probe(), timeout)
+	}
+	if !waitForContainerHealth(client, id, timeout) {
+		return errUnhealthy
+	}
+	return nil
+}
+
+var (
+	// probeInterval is the pause between two attempts of a probe.
+	probeInterval = 2 * time.Second
+	// probeSettle is how long a probe has to keep passing, to catch a service
+	// that starts and then crashes.
+	probeSettle = 10 * time.Second
+)
+
+// waitForProbe waits for the probe to pass and keep passing, on a container that
+// runs and whose HEALTHCHECK, if it has one, passes too.
+func waitForProbe(client container.Client, id types.ContainerID, address string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	var passingSince time.Time
+	for {
+		err := checkWithProbe(client, id, address)
+		now := time.Now()
+		switch {
+		case err != nil && now.After(deadline):
+			return fmt.Errorf("%w (%w)", errUnhealthy, err)
+		case err != nil:
+			passingSince = time.Time{}
+		case passingSince.IsZero():
+			passingSince = now
+		case now.Sub(passingSince) >= probeSettle:
+			return nil
+		}
+		time.Sleep(probeInterval)
+	}
+}
+
+func checkWithProbe(client container.Client, id types.ContainerID, address string) error {
+	hs, err := client.GetContainerHealth(id)
+	switch {
+	case err != nil:
+		return err
+	case !hs.Running || hs.Restarting:
+		return errors.New("it is not running")
+	case hs.Status != "" && hs.Status != types.HealthHealthy:
+		return fmt.Errorf("its healthcheck says %s", hs.Status)
+	}
+	return client.ProbeContainer(id, address)
 }
 
 // errUnhealthy marks an update that was undone because the new image does not

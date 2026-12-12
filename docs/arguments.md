@@ -410,9 +410,10 @@ Roll back to the previous image when an updated container fails to become health
 After recreating a container with a new image, Lighthouse waits for it to report a
 healthy Docker [HEALTHCHECK](https://docs.docker.com/engine/reference/builder/#healthcheck)
 status (or, for images without a healthcheck, to stay running without crash-looping).
-If it does not within the timeout, the unhealthy container is stopped and recreated
-from the previous image, and the update is reported as failed. This protects services
-like media servers from being taken down by a bad release.
+If it does not within the timeout, the new container is removed, the previous one is
+started again, and the update is reported as failed. This protects services like media
+servers from being taken down by a bad release. The same image is not tried again; the
+next one is.
 
 ```text
             Argument: --health-gated
@@ -421,9 +422,36 @@ Environment Variable: WATCHTOWER_HEALTH_GATED
              Default: false
 ```
 
+### Checking an address
+Many images have no healthcheck, and a container can run without doing its job. Add the
+label `lighthouse.probe` to have Lighthouse check an address after an update:
+
+```yaml
+services:
+  web:
+    image: example/web
+    labels:
+      lighthouse.probe: "http://:8080/health"
+  db:
+    image: example/db
+    labels:
+      lighthouse.probe: "tcp://:5432"
+```
+
+- `http://` and `https://` pass on any 2xx or 3xx status, `tcp://` when the port accepts a
+  connection.
+- The address must pass within the health-gated timeout and keep passing for ten seconds. If
+  the image has a healthcheck, that must pass too.
+- The label is enough. The container is rolled back even without `--health-gated`.
+- **Without a host, the container itself is checked**, on the port inside the container. For
+  that, Lighthouse must share a network with it or run with `--network host`. With a host,
+  such as `http://192.168.1.10:8080/health`, the address is used as it is.
+- **If the probe fails before the update, the container is not updated**, because the result
+  couldn't be checked. The log says so. Check first whether Lighthouse can reach the address.
+
 ## Health-gated timeout
 How long to wait for an updated container to become healthy before rolling back.
-Only used when `--health-gated` is enabled.
+Only used when `--health-gated` is enabled or the container has a `lighthouse.probe` label.
 
 ```text
             Argument: --health-timeout

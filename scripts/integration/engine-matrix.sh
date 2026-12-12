@@ -191,6 +191,23 @@ expect "revision" 5    "$(field '{{index .Config.Labels "rev"}}')"
 expect "running"  true "$(field '{{.State.Running}}')"
 expect_no_leftovers
 
+log "an update that stops answering its probe is rolled back"
+# Both revisions keep running, so only the probe can tell them apart.
+serving='ENTRYPOINT ["sh","-c","trap exit TERM; httpd -p 80; while :; do sleep 1; done"]'
+silent='ENTRYPOINT ["sh","-c","trap exit TERM; while :; do sleep 1; done"]'
+e rm -f app >/dev/null
+publish 10 "$serving"
+e run -d --name app --network appnet --label lighthouse.probe=tcp://:80 "$APP:latest" >/dev/null
+before=$(field '{{.Id}}')
+publish_newer 11 "$silent"
+lighthouse --health-timeout 5s || true
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+publish_newer 12 "$serving"
+lighthouse --health-timeout 5s
+expect "revision" 12 "$(field '{{index .Config.Labels "rev"}}')"
+expect_no_leftovers
+
 log "an assigned MAC address is not turned into a fixed one"
 e rm -f app >/dev/null
 publish 6

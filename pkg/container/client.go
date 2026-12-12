@@ -3,8 +3,12 @@ package container
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -16,6 +20,7 @@ import (
 	sdkClient "github.com/docker/docker/client"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/grio-co/lighthouse/v2/pkg/probe"
 	"github.com/grio-co/lighthouse/v2/pkg/registry"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/digest"
 	t "github.com/grio-co/lighthouse/v2/pkg/types"
@@ -34,6 +39,7 @@ type Client interface {
 	RestoreContainer(c t.Container, replacement t.ContainerID) error
 	DiscardContainer(t.Container) error
 	GetContainerHealth(t.ContainerID) (t.HealthState, error)
+	ProbeContainer(id t.ContainerID, address string) error
 	RenameContainer(t.Container, string) error
 	IsContainerStale(t.Container, t.UpdateParams) (stale bool, latestImage t.ImageID, err error)
 	ExecuteCommand(containerID t.ContainerID, command string, timeout int) (SkipUpdate bool, err error)
@@ -368,6 +374,62 @@ func (client dockerClient) DiscardContainer(c t.Container) error {
 		return nil
 	}
 	return err
+}
+
+// ProbeContainer checks an http://, https:// or tcp:// address once. Without a
+// host in the address, the container itself is checked. Lighthouse then has to
+// share one of its networks, or use the network of the host.
+func (client dockerClient) ProbeContainer(id t.ContainerID, address string) error {
+	ctx := context.Background()
+	u, err := url.Parse(address)
+	if err != nil {
+		return fmt.Errorf("probe %q: %w", address, err)
+	}
+	if u.Hostname() != "" || u.Port() == "" {
+		return probeOnce(ctx, address)
+	}
+
+	info, err := client.api.ContainerInspect(ctx, string(id))
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, ip := range containerAddresses(info) {
+		u.Host = net.JoinHostPort(ip, u.Port())
+		err := probeOnce(ctx, u.String())
+		if err == nil {
+			return nil
+		}
+		failures = append(failures, err)
+	}
+	if len(failures) == 0 {
+		return fmt.Errorf("probe %q: the container has no address of its own; add a host to the probe", address)
+	}
+	return errors.Join(failures...)
+}
+
+func probeOnce(ctx context.Context, address string) error {
+	p, err := probe.Parse(address)
+	if err != nil {
+		return err
+	}
+	return p.Once(ctx)
+}
+
+// containerAddresses returns the container's IP address on each of its
+// networks. Lighthouse may be able to reach only some of them.
+func containerAddresses(info types.ContainerJSON) []string {
+	if info.NetworkSettings == nil {
+		return nil
+	}
+	var addresses []string
+	for _, endpoint := range info.NetworkSettings.Networks {
+		if endpoint != nil && endpoint.IPAddress != "" {
+			addresses = append(addresses, endpoint.IPAddress)
+		}
+	}
+	sort.Strings(addresses)
+	return addresses
 }
 
 func (client dockerClient) GetNetworkConfig(c t.Container) *network.NetworkingConfig {
