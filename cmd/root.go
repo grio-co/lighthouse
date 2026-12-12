@@ -147,6 +147,19 @@ func PreRun(cmd *cobra.Command, _ []string) {
 	notifier.AddLogHook()
 }
 
+// prepareSubcommand does for a subcommand what PreRun does for the root command
+// before it starts: logging, secrets read from files, and the Docker connection.
+// Cobra doesn't run the PreRun of a parent.
+func prepareSubcommand(cmd *cobra.Command) error {
+	root := cmd.Root()
+	flags.ProcessFlagAliases(root.PersistentFlags())
+	if err := flags.SetupLogging(root.PersistentFlags()); err != nil {
+		return err
+	}
+	flags.GetSecretsFromFiles(root)
+	return flags.EnvConfig(root)
+}
+
 // Run is the main execution flow of the command
 func Run(c *cobra.Command, names []string) {
 	filter, filterDesc := filters.BuildFilter(names, disableContainers, enableLabel, scope)

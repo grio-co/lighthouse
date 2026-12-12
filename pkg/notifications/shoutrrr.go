@@ -70,11 +70,31 @@ func (n *shoutrrrTypeNotifier) AddLogHook() {
 	if n.receiving {
 		return
 	}
-	n.receiving = true
 	log.AddHook(n)
+	n.startSending()
+}
 
-	// Do the sending in a separate goroutine, so we don't block the main process.
-	go sendNotifications(n)
+// startSending does the sending in a separate goroutine, so we don't block the main process.
+func (n *shoutrrrTypeNotifier) startSending() {
+	if !n.receiving {
+		n.receiving = true
+		go sendNotifications(n)
+	}
+}
+
+// SendEntries sends the entries at or above the configured level as one message.
+func (n *shoutrrrTypeNotifier) SendEntries(entries []*log.Entry) {
+	var wanted []*log.Entry
+	for _, e := range entries {
+		if e.Level <= n.logLevel {
+			wanted = append(wanted, e)
+		}
+	}
+	if len(wanted) == 0 {
+		return
+	}
+	n.startSending()
+	n.sendEntries(wanted, nil)
 }
 
 func createNotifier(urls []string, level log.Level, tplString string, legacy bool, data StaticData, stdout bool, delay time.Duration) *shoutrrrTypeNotifier {
@@ -179,6 +199,10 @@ func (n *shoutrrrTypeNotifier) SendNotification(report t.Report) {
 // Close prevents further messages from being queued and waits until all the currently queued up messages have been sent
 func (n *shoutrrrTypeNotifier) Close() {
 	close(n.messages)
+	if !n.receiving {
+		// Nothing was ever sent, so there is nothing to wait for.
+		return
+	}
 
 	// Use fmt so it doesn't trigger another notification.
 	LocalLog.Info("Waiting for the notification goroutine to finish")
