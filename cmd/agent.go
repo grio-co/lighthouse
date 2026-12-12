@@ -75,7 +75,9 @@ human to schedule, because on a hypervisor that means every guest going down.`,
 	f.String("storage", "local", "storage holding OCI templates")
 	f.String("template-dir", "/var/lib/vz/template/cache", "where oci-registry-pull writes")
 	f.String("registry-auth", "", "base64 registry credentials for private images")
-	f.Duration("timeout", execx.DefaultTimeout, "per-command timeout")
+	f.Duration("timeout", execx.DefaultTimeout, "per-command timeout for checks")
+	f.Duration("apply-timeout", execx.DefaultApplyTimeout,
+		"per-command timeout for installs and upgrades, which take far longer than checks")
 
 	f.Bool("host-packages", false, "keep the host itself updated even without --node")
 	f.String("package-manager", "", "force a package manager instead of detecting one")
@@ -154,7 +156,8 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 	sshKey, _ := f.GetString("ssh-key")
 	timeout, _ := f.GetDuration("timeout")
 	manager, _ := f.GetString("package-manager")
-	opts := pkgprov.Options{Manager: manager}
+	applyTimeout, _ := f.GetDuration("apply-timeout")
+	opts := pkgprov.Options{Manager: manager, ApplyTimeout: applyTimeout}
 
 	// Docker: enabled whenever a daemon is reachable, which is the normal case
 	// for a container with the socket bind-mounted.

@@ -102,11 +102,7 @@ type Local struct {
 func (l Local) Where() string { return "local" }
 
 func (l Local) Run(ctx context.Context, name string, args ...string) (Result, error) {
-	timeout := l.Timeout
-	if timeout == 0 {
-		timeout = DefaultTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeoutFor(ctx, l.Timeout))
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
