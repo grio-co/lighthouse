@@ -82,10 +82,12 @@ fi
 e run -d --name registry --network host "$registry_ref" >/dev/null
 
 # publish REV [extra Dockerfile lines]: push a new :latest to the registry.
+# Podman builds OCI images by default, and those can't have a HEALTHCHECK.
 publish() {
-  local rev=$1 extra=${2:-}
+  local rev=$1 extra=${2:-} format=()
+  [ "$ENGINE" = podman ] && format=(--format docker)
   printf 'FROM %s\nLABEL rev=%s\n%b\nCMD ["sh","-c","trap exit TERM; while :; do sleep 1; done"]\n' \
-    "$busybox_ref" "$rev" "$extra" | e build -q -t "$APP:latest" - >/dev/null
+    "$busybox_ref" "$rev" "$extra" | e build -q ${format[@]+"${format[@]}"} -t "$APP:latest" - >/dev/null
   local try
   for try in 1 2 3 4 5; do
     if e push "$APP:latest" >/dev/null 2>&1; then return; fi
