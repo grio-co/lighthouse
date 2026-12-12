@@ -87,7 +87,7 @@ func GetDelay(c *cobra.Command, legacyDelay time.Duration) time.Duration {
 		return legacyDelay
 	}
 
-	delay, _ := c.PersistentFlags().GetInt("notifications-delay")
+	delay, _ := c.Flags().GetInt("notifications-delay")
 	if delay > 0 {
 		return time.Duration(delay) * time.Second
 	}
@@ -117,7 +117,8 @@ func GetTitle(hostname string, tag string) string {
 
 // GetTemplateData populates the static notification data from flags and environment
 func GetTemplateData(c *cobra.Command) StaticData {
-	f := c.PersistentFlags()
+	// Flags, unlike PersistentFlags, also has what a subcommand inherits.
+	f := c.Flags()
 
 	hostname, _ := f.GetString("notifications-hostname")
 	if hostname == "" {

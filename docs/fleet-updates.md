@@ -215,6 +215,26 @@ lighthouse agent --node pve1 --include 'ct:31*'
 lighthouse agent --node pve1 --exclude plex --exclude 'cv-*'
 ```
 
+## Notifications
+
+`lighthouse agent` uses the same [notification settings](notifications.md) as
+the Docker-only mode:
+
+```bash
+lighthouse agent --node pve1 --schedule "0 0 4 * * *" \
+  --notification-url "ntfy://ntfy.sh/my-homelab"
+```
+
+You get one message per run, listing what was updated, what failed, what needs a
+reboot and which updates are available. A run with nothing to report sends
+nothing. A list of available updates is sent once, and again when it changes.
+
+## Docker settings
+
+Flags and environment variables for containers also apply to `lighthouse agent`,
+including `--monitor-only`, `--health-gated`, `--health-timeout`,
+`--stop-timeout`, `--label-take-precedence` and `--host`.
+
 ## Deployment
 
 Lighthouse runs in all three runtimes it manages:
