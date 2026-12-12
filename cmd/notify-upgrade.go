@@ -9,9 +9,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/flags"
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/notifications"
+	"github.com/grio-co/lighthouse/v2/internal/flags"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications"
 	"github.com/spf13/cobra"
 )
 

@@ -16,9 +16,9 @@ import (
 	sdkClient "github.com/docker/docker/client"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/grioghar/lighthouse/pkg/registry"
-	"github.com/grioghar/lighthouse/pkg/registry/digest"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/registry"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/digest"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 const defaultStopSignal = "SIGTERM"

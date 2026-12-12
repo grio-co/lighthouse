@@ -13,16 +13,16 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/filters"
-	"github.com/grioghar/lighthouse/pkg/hostenv"
-	"github.com/grioghar/lighthouse/pkg/providers/dockerimg"
-	"github.com/grioghar/lighthouse/pkg/providers/ociguest"
-	"github.com/grioghar/lighthouse/pkg/providers/pkgprov"
-	"github.com/grioghar/lighthouse/pkg/proxmox"
-	t "github.com/grioghar/lighthouse/pkg/types"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/filters"
+	"github.com/grio-co/lighthouse/v2/pkg/hostenv"
+	"github.com/grio-co/lighthouse/v2/pkg/providers/dockerimg"
+	"github.com/grio-co/lighthouse/v2/pkg/providers/ociguest"
+	"github.com/grio-co/lighthouse/v2/pkg/providers/pkgprov"
+	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 var agentCommand = NewAgentCommand()

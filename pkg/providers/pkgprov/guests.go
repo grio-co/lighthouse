@@ -4,9 +4,9 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/proxmox"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 // Guests keeps the packages inside Proxmox LXC guests current.

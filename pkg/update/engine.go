@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
 )
 
 // Engine runs providers over their targets and collects the results.

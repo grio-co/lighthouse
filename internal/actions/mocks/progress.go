@@ -3,8 +3,8 @@ package mocks
 import (
 	"errors"
 
-	"github.com/grioghar/lighthouse/pkg/session"
-	wt "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/session"
+	wt "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // CreateMockProgressReport creates a mock report from a given set of container states

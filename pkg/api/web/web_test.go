@@ -8,11 +8,11 @@ import (
 	"time"
 
 	dockerContainer "github.com/docker/docker/api/types/container"
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/pkg/api/auth"
-	"github.com/grioghar/lighthouse/pkg/api/rest"
-	"github.com/grioghar/lighthouse/pkg/api/store"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/api/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/api/rest"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 func newTestServer(tb testing.TB) *Server {

@@ -1,7 +1,7 @@
 package metrics
 
 import (
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )

@@ -9,10 +9,10 @@ import (
 	"time"
 
 	dockerContainer "github.com/docker/docker/api/types/container"
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/pkg/api/store"
-	"github.com/grioghar/lighthouse/pkg/config"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
+	"github.com/grio-co/lighthouse/v2/pkg/config"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 func testHandlers() (*Handlers, *store.Store, chan bool) {

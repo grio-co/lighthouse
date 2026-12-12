@@ -10,8 +10,8 @@ import (
 
 	"github.com/containrrr/shoutrrr"
 	"github.com/containrrr/shoutrrr/pkg/types"
-	"github.com/grioghar/lighthouse/pkg/notifications/templates"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications/templates"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 )
 

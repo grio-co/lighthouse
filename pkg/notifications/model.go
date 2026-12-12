@@ -1,7 +1,7 @@
 package notifications
 
 import (
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 )
 

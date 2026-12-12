@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/api/auth"
-	"github.com/grioghar/lighthouse/pkg/api/rest"
-	"github.com/grioghar/lighthouse/pkg/api/web"
+	"github.com/grio-co/lighthouse/v2/pkg/api/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/api/rest"
+	"github.com/grio-co/lighthouse/v2/pkg/api/web"
 	log "github.com/sirupsen/logrus"
 )
 

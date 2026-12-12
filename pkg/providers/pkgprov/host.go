@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 // Host keeps the machine itself current -- in practice the Proxmox node.

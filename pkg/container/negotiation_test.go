@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grioghar/lighthouse/internal/flags"
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/flags"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // requestedAPIVersion starts up the way the root command does (defaults, then

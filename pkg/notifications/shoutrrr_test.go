@@ -4,9 +4,9 @@ import (
 	"time"
 
 	"github.com/containrrr/shoutrrr/pkg/types"
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/internal/flags"
-	s "github.com/grioghar/lighthouse/pkg/session"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/internal/flags"
+	s "github.com/grio-co/lighthouse/v2/pkg/session"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/gbytes"

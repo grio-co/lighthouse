@@ -1,7 +1,7 @@
 package notifications
 
 import (
-	s "github.com/grioghar/lighthouse/pkg/session"
+	s "github.com/grio-co/lighthouse/v2/pkg/session"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )

@@ -3,7 +3,7 @@ package data
 import (
 	"sort"
 
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // State is the outcome of a container in a session report

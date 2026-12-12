@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/meta"
-	"github.com/grioghar/lighthouse/pkg/registry/auth"
-	"github.com/grioghar/lighthouse/pkg/registry/manifest"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/meta"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/manifest"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	"github.com/sirupsen/logrus"
 )
 

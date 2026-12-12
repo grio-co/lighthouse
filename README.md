@@ -7,10 +7,10 @@
   A process for automating Docker container base image updates.
   <br/><br/>
 
-  [![Apache-2.0 License](https://img.shields.io/github/license/grioghar/lighthouse.svg)](https://www.apache.org/licenses/LICENSE-2.0)
-  [![latest release](https://img.shields.io/github/v/release/grioghar/lighthouse.svg)](https://github.com/grioghar/lighthouse/releases)
+  [![Apache-2.0 License](https://img.shields.io/github/license/grio-co/lighthouse.svg)](https://www.apache.org/licenses/LICENSE-2.0)
+  [![latest release](https://img.shields.io/github/v/release/grio-co/lighthouse.svg)](https://github.com/grio-co/lighthouse/releases)
   [![Changelog](https://img.shields.io/badge/changelog-md-blue.svg)](CHANGELOG.md)
-  [![Go Report Card](https://goreportcard.com/badge/github.com/grioghar/lighthouse)](https://goreportcard.com/report/github.com/grioghar/lighthouse)
+  [![Go Report Card](https://goreportcard.com/badge/github.com/grio-co/lighthouse/v2)](https://goreportcard.com/report/github.com/grio-co/lighthouse/v2)
 
 </div>
 

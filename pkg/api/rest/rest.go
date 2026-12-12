@@ -9,10 +9,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/grioghar/lighthouse/pkg/api/store"
-	"github.com/grioghar/lighthouse/pkg/config"
-	"github.com/grioghar/lighthouse/pkg/container"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
+	"github.com/grio-co/lighthouse/v2/pkg/config"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // ConfigInfo is the redacted, read-only view of the running configuration. It

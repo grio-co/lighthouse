@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
 )
 
 func TestParseModes(t *testing.T) {

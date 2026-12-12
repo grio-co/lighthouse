@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
 )
 
 // Guest is one LXC container on the node.

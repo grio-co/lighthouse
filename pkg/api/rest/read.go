@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/api/store"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
 )
 
 // ContainerDTO is the JSON shape for a watched container in list views.

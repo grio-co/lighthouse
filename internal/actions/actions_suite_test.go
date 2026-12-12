@@ -6,10 +6,10 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/grioghar/lighthouse/internal/actions"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 
-	. "github.com/grioghar/lighthouse/internal/actions/mocks"
+	. "github.com/grio-co/lighthouse/v2/internal/actions/mocks"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )

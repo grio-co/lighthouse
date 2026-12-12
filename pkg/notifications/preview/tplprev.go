@@ -5,8 +5,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/grioghar/lighthouse/pkg/notifications/preview/data"
-	"github.com/grioghar/lighthouse/pkg/notifications/templates"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications/preview/data"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications/templates"
 )
 
 func Render(input string, states []data.State, loglevels []data.LogLevel) (string, error) {

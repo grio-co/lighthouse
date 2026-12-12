@@ -3,7 +3,7 @@ package notifications
 import (
 	"encoding/json"
 
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 type jsonMap = map[string]interface{}

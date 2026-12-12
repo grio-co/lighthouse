@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // MockClient is a mock that passes as a watchtower Client

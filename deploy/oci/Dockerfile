@@ -27,7 +27,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -a \
-    -ldflags "-extldflags '-static' -X github.com/grioghar/lighthouse/internal/meta.Version=${VERSION}" \
+    -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
     -o /out/lighthouse .
 
 FROM alpine:3.20

@@ -5,10 +5,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/filters"
-	"github.com/grioghar/lighthouse/pkg/sorter"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/filters"
+	"github.com/grio-co/lighthouse/v2/pkg/sorter"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 
 	log "github.com/sirupsen/logrus"
 )

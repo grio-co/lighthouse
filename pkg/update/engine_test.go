@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
 )
 
 // stub is a configurable provider.

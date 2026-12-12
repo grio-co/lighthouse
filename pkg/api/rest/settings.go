@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/grioghar/lighthouse/pkg/config"
+	"github.com/grio-co/lighthouse/v2/pkg/config"
 )
 
 // SettingsValue returns the current runtime settings, or the zero value if no

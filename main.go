@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/grioghar/lighthouse/cmd"
+	"github.com/grio-co/lighthouse/v2/cmd"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -25,7 +25,7 @@ COPY . /lighthouse
 RUN \
   cd /lighthouse && \
   \
-  GO111MODULE=on CGO_ENABLED=0 GOOS=linux go build -a -o lighthouse -ldflags "-extldflags '-static' -X github.com/grioghar/lighthouse/internal/meta.Version=$(git describe --tags)" . && \
+  GO111MODULE=on CGO_ENABLED=0 GOOS=linux go build -a -o lighthouse -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=$(git describe --tags)" . && \
   GO111MODULE=on go test ./... -v
 
 

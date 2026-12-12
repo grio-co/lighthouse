@@ -1,6 +1,6 @@
 package data
 
-import wt "github.com/grioghar/lighthouse/pkg/types"
+import wt "github.com/grio-co/lighthouse/v2/pkg/types"
 
 type containerStatus struct {
 	containerID   wt.ContainerID

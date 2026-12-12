@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 type fake struct {

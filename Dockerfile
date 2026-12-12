@@ -1,5 +1,5 @@
 # Root Dockerfile: builds Lighthouse from the build context with no extra flags,
-# so `docker build https://github.com/grioghar/lighthouse.git` and a compose
+# so `docker build https://github.com/grio-co/lighthouse.git` and a compose
 # `build:` stanza that points at the repo work out of the box. (Building from a
 # git URL previously failed with "open Dockerfile: no such file or directory"
 # because the Dockerfiles only lived under dockerfiles/.)
@@ -22,7 +22,7 @@ RUN go mod download
 COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux go build -a \
-    -ldflags "-extldflags '-static' -X github.com/grioghar/lighthouse/internal/meta.Version=${VERSION}" \
+    -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
     -o /out/lighthouse .
 
 FROM scratch

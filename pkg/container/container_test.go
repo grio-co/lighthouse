@@ -1,9 +1,9 @@
 package container
 
 import (
-	"github.com/grioghar/lighthouse/pkg/types"
 	dc "github.com/docker/docker/api/types/container"
 	"github.com/docker/go-connections/nat"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )
