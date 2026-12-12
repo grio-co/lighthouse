@@ -177,6 +177,11 @@ func translate(report t.Report, outdated []update.Target) []update.Result {
 		out = append(out, update.Result{Target: find(r.Name()), Outcome: update.Skipped,
 			Detail: "skipped: " + r.Error()})
 	}
+	// Still stale means the container is only monitored, by flag or label.
+	for _, r := range report.Stale() {
+		out = append(out, update.Result{Target: find(r.Name()), Outcome: update.Outdated,
+			Detail: "newer image available (monitor only)"})
+	}
 	// Anything the run considered fresh after the fact is up to date, which
 	// happens when a pull during the update resolved to the same image.
 	for _, r := range report.Fresh() {

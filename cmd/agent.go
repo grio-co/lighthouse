@@ -17,6 +17,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
 	"github.com/grio-co/lighthouse/v2/pkg/filters"
 	"github.com/grio-co/lighthouse/v2/pkg/hostenv"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/dockerimg"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/ociguest"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/pkgprov"
@@ -91,6 +92,11 @@ func runAgent(cmd *cobra.Command, names []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Before anything looks for a Docker daemon or writes a log line.
+	if err := prepareSubcommand(cmd); err != nil {
+		return err
+	}
+
 	env := hostenv.Detect(ctx, execx.Local{})
 	log.Info("lighthouse agent: " + env.Explain())
 
@@ -132,12 +138,15 @@ func runAgent(cmd *cobra.Command, names []string) error {
 	}
 	log.Infof("providers: %s; %s", strings.Join(names2, ", "), mode)
 
+	notifier := newAgentNotifier(notifications.NewNotifier(cmd))
+	defer notifier.Close()
+
 	schedule, _ := f.GetString("schedule")
 	interval, _ := f.GetDuration("interval")
 	if schedule == "" && interval == 0 {
-		return runOnceAndReport(ctx, engine)
+		return runOnceAndReport(ctx, engine, notifier)
 	}
-	return runScheduled(ctx, engine, schedule, interval)
+	return runScheduled(ctx, engine, notifier, schedule, interval)
 }
 
 // buildRegistry enables the providers this deployment can actually use.
@@ -168,7 +177,7 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 	// is what keeps `lighthouse agent` honouring every Docker flag that
 	// `lighthouse` itself does.
 	if env.HasDocker {
-		reg.Add(newDockerProvider(cmd, names, timeout))
+		reg.Add(newDockerProvider(cmd, names))
 	}
 
 	// Proxmox: everything here needs pct and pvesh, which exist only on the
@@ -233,10 +242,11 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 
 // newDockerProvider builds the Docker provider from the root command's
 // persistent flags, which subcommands inherit.
-func newDockerProvider(cmd *cobra.Command, names []string, timeout time.Duration) *dockerimg.Provider {
+func newDockerProvider(cmd *cobra.Command, names []string) *dockerimg.Provider {
 	f := cmd.Flags()
 	b := func(name string) bool { v, _ := f.GetBool(name); return v }
 	s := func(name string) string { v, _ := f.GetString(name); return v }
+	d := func(name string) time.Duration { v, _ := f.GetDuration(name); return v }
 
 	disabled, _ := f.GetStringSlice("disable-containers")
 	filter, _ := filters.BuildFilter(names, disabled, b("label-enable"), s("scope"))
@@ -252,27 +262,32 @@ func newDockerProvider(cmd *cobra.Command, names []string, timeout time.Duration
 		Client: client,
 		Host:   dockerHost(),
 		Params: t.UpdateParams{
-			Filter:         filter,
-			Cleanup:        b("cleanup"),
-			NoRestart:      b("no-restart"),
-			Timeout:        timeout,
-			LifecycleHooks: b("enable-lifecycle-hooks"),
-			RollingRestart: b("rolling-restart"),
-			NoPull:         b("no-pull"),
+			Filter:          filter,
+			Cleanup:         b("cleanup"),
+			NoRestart:       b("no-restart"),
+			Timeout:         d("stop-timeout"),
+			MonitorOnly:     b("monitor-only"),
+			NoPull:          b("no-pull"),
+			LifecycleHooks:  b("enable-lifecycle-hooks"),
+			RollingRestart:  b("rolling-restart"),
+			LabelPrecedence: b("label-take-precedence"),
+			HealthGated:     b("health-gated"),
+			HealthTimeout:   d("health-timeout"),
 		},
 	}
 }
 
 func dockerHost() string {
-	if h := os.Getenv("DOCKER_HOST"); h != "" {
+	if h := os.Getenv("DOCKER_HOST"); h != "" && h != "unix:///var/run/docker.sock" {
 		return h
 	}
 	return "local docker"
 }
 
-func runOnceAndReport(ctx context.Context, e *update.Engine) error {
+func runOnceAndReport(ctx context.Context, e *update.Engine, n *agentNotifier) error {
 	rep := e.Run(ctx)
 	printAgentReport(rep, e.Apply)
+	n.Notify(rep)
 	// A target that failed its check is a real failure and should be visible
 	// to whatever ran this -- a systemd timer, a CI job, a cron mail.
 	for _, r := range rep.Results {
@@ -286,7 +301,7 @@ func runOnceAndReport(ctx context.Context, e *update.Engine) error {
 	return nil
 }
 
-func runScheduled(ctx context.Context, e *update.Engine, schedule string, interval time.Duration) error {
+func runScheduled(ctx context.Context, e *update.Engine, n *agentNotifier, schedule string, interval time.Duration) error {
 	if schedule == "" {
 		// robfig/cron's @every takes a duration string directly, so an
 		// interval is just a schedule spelled differently.
@@ -296,6 +311,7 @@ func runScheduled(ctx context.Context, e *update.Engine, schedule string, interv
 	if err := c.AddFunc(schedule, func() {
 		rep := e.Run(ctx)
 		printAgentReport(rep, e.Apply)
+		n.Notify(rep)
 		for _, err := range rep.Errors {
 			log.WithError(err).Error("provider error")
 		}

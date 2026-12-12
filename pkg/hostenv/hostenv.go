@@ -174,7 +174,10 @@ func dockerReachable(ctx context.Context, r execx.Runner) bool {
 		}
 	}
 	if h := os.Getenv("DOCKER_HOST"); h != "" {
-		return true
+		// A socket path says nothing by itself: Lighthouse sets the default one
+		// whether or not there is a daemon.
+		sock, isSocket := strings.CutPrefix(h, "unix://")
+		return !isSocket || fileExists(sock)
 	}
 	res, err := execx.Script(ctx, r, "docker info >/dev/null 2>&1")
 	return err == nil && res.OK()
