@@ -289,7 +289,7 @@ func (client dockerClient) SetAsideContainer(c t.Container, timeout time.Duratio
 
 // undoSetAside starts a container again that was stopped but not replaced.
 func (client dockerClient) undoSetAside(c t.Container, cause error) error {
-	if err := client.api.ContainerStart(context.Background(), string(c.ID()), container.StartOptions{}); err != nil {
+	if err := client.startAgain(c); err != nil {
 		return fmt.Errorf("%w; starting it again also failed: %v", cause, err)
 	}
 	return cause
@@ -319,8 +319,28 @@ func (client dockerClient) RestoreContainer(c t.Container, replacement t.Contain
 	if !c.IsRunning() {
 		return nil
 	}
-	// Starting a container that is already running succeeds without effect.
-	return client.api.ContainerStart(bg, string(c.ID()), container.StartOptions{})
+	return client.startAgain(c)
+}
+
+// startAgainDelays are the pauses between attempts to start a previous
+// container again.
+var startAgainDelays = []time.Duration{
+	500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second,
+}
+
+// startAgain starts a container that was stopped for an update. It is the last
+// chance to keep the service up, so it doesn't give up on the first error: an
+// engine can take a moment to release the ports of the container that was just
+// removed. Starting a container that already runs succeeds without effect.
+func (client dockerClient) startAgain(c t.Container) error {
+	for attempt := 0; ; attempt++ {
+		err := client.api.ContainerStart(context.Background(), string(c.ID()), container.StartOptions{})
+		if err == nil || attempt == len(startAgainDelays) {
+			return err
+		}
+		log.WithError(err).Warnf("Could not start %s again yet, retrying in %s", c.Name(), startAgainDelays[attempt])
+		time.Sleep(startAgainDelays[attempt])
+	}
 }
 
 // DiscardContainer removes a container kept by SetAsideContainer.
