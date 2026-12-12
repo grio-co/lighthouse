@@ -48,7 +48,12 @@ case "$ENGINE" in
     # This image shares the host's namespaces with every container, because it
     # is meant to run nested. Go back to Podman's defaults for the ones that
     # change what a container's configuration looks like.
-    docker run -d --privileged --label lighthouse-test=true --name "$BOX" \
+    #
+    # --init, because the main thread of the Podman service sometimes stays
+    # behind in a container's network namespace. "docker exec" joins the
+    # namespaces of process 1, so if that were Podman, the registry would
+    # suddenly be unreachable for every command run here.
+    docker run -d --init --privileged --label lighthouse-test=true --name "$BOX" \
       "quay.io/podman/stable:${VERSION}" sh -c '
         mkdir -p /run/podman /etc/containers/registries.conf.d
         printf "[[registry]]\nlocation = \"localhost:5000\"\ninsecure = true\n" \
@@ -88,11 +93,15 @@ publish() {
   [ "$ENGINE" = podman ] && format=(--format docker)
   printf 'FROM %s\nLABEL rev=%s\n%b\nCMD ["sh","-c","trap exit TERM; while :; do sleep 1; done"]\n' \
     "$busybox_ref" "$rev" "$extra" | e build -q ${format[@]+"${format[@]}"} -t "$APP:latest" - >/dev/null
-  local try
+  local try output
   for try in 1 2 3 4 5; do
-    if e push "$APP:latest" >/dev/null 2>&1; then return; fi
+    if output=$(e push "$APP:latest" 2>&1); then return; fi
+    printf 'push attempt %s failed: %s\n' "$try" "$output"
     sleep "$try"
   done
+  e ps -a || true
+  e container inspect --format 'registry: {{json .State}}' registry || true
+  docker exec "$BOX" sh -c 'dmesg 2>/dev/null | tail -15; free -m 2>/dev/null' || true
   fail "could not push $APP:latest rev $rev"
 }
 
@@ -189,6 +198,23 @@ publish_newer 5
 lighthouse --health-gated --health-timeout 20s
 expect "revision" 5    "$(field '{{index .Config.Labels "rev"}}')"
 expect "running"  true "$(field '{{.State.Running}}')"
+expect_no_leftovers
+
+log "an update that stops answering its probe is rolled back"
+# Both revisions keep running, so only the probe can tell them apart.
+serving='ENTRYPOINT ["sh","-c","trap exit TERM; httpd -p 80; while :; do sleep 1; done"]'
+silent='ENTRYPOINT ["sh","-c","trap exit TERM; while :; do sleep 1; done"]'
+e rm -f app >/dev/null
+publish 10 "$serving"
+e run -d --name app --network appnet --label lighthouse.probe=tcp://:80 "$APP:latest" >/dev/null
+before=$(field '{{.Id}}')
+publish_newer 11 "$silent"
+lighthouse --health-timeout 5s || true
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+publish_newer 12 "$serving"
+lighthouse --health-timeout 5s
+expect "revision" 12 "$(field '{{index .Config.Labels "rev"}}')"
 expect_no_leftovers
 
 log "an assigned MAC address is not turned into a fixed one"
