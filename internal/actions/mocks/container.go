@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/container"
-	wt "github.com/grioghar/lighthouse/pkg/types"
 	"github.com/docker/docker/api/types"
 	dockerContainer "github.com/docker/docker/api/types/container"
 	"github.com/docker/go-connections/nat"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	wt "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // CreateMockContainer creates a container substitute valid for testing

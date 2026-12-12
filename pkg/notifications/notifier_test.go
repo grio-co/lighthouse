@@ -5,9 +5,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/grioghar/lighthouse/cmd"
-	"github.com/grioghar/lighthouse/internal/flags"
-	"github.com/grioghar/lighthouse/pkg/notifications"
+	"github.com/grio-co/lighthouse/v2/cmd"
+	"github.com/grio-co/lighthouse/v2/internal/flags"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )

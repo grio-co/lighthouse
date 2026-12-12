@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
 )
 
 // The parsers are the part most likely to be quietly wrong, because they read

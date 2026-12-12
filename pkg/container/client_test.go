@@ -4,10 +4,10 @@ import (
 	"github.com/docker/docker/api/types/network"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/util"
-	"github.com/grioghar/lighthouse/pkg/container/mocks"
-	"github.com/grioghar/lighthouse/pkg/filters"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/util"
+	"github.com/grio-co/lighthouse/v2/pkg/container/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/filters"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/backend"

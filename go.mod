@@ -1,4 +1,4 @@
-module github.com/grioghar/lighthouse
+module github.com/grio-co/lighthouse/v2
 
 go 1.25.0
 

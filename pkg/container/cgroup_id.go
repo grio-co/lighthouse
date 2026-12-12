@@ -5,7 +5,7 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 var dockerContainerPattern = regexp.MustCompile(`[0-9]+:.*:/docker/([a-f|0-9]{64})`)

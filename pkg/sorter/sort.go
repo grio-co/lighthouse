@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // ByCreated allows a list of Container structs to be sorted by the container's

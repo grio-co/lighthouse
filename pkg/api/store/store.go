@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // Trigger describes what initiated a session.

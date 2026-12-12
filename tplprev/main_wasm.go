@@ -5,9 +5,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/grioghar/lighthouse/internal/meta"
-	"github.com/grioghar/lighthouse/pkg/notifications/preview"
-	"github.com/grioghar/lighthouse/pkg/notifications/preview/data"
+	"github.com/grio-co/lighthouse/v2/internal/meta"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications/preview"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications/preview/data"
 
 	"syscall/js"
 )

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
 )
 
 // Mode selects which class of guest a run acts on. They are independent and

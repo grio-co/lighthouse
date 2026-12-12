@@ -13,9 +13,9 @@ import (
 	ref "github.com/distribution/reference"
 	"github.com/spf13/cobra"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/proxmox"
-	"github.com/grioghar/lighthouse/pkg/registry/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
 )
 
 var proxmoxCommand = NewProxmoxCommand()

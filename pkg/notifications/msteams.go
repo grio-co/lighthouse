@@ -4,7 +4,7 @@ import (
 	"net/url"
 
 	shoutrrrTeams "github.com/containrrr/shoutrrr/pkg/services/teams"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )

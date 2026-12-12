@@ -11,20 +11,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/actions"
-	"github.com/grioghar/lighthouse/internal/flags"
-	"github.com/grioghar/lighthouse/internal/meta"
-	"github.com/grioghar/lighthouse/pkg/api"
-	apiMetrics "github.com/grioghar/lighthouse/pkg/api/metrics"
-	"github.com/grioghar/lighthouse/pkg/api/rest"
-	"github.com/grioghar/lighthouse/pkg/api/store"
-	"github.com/grioghar/lighthouse/pkg/api/update"
-	"github.com/grioghar/lighthouse/pkg/config"
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/filters"
-	"github.com/grioghar/lighthouse/pkg/metrics"
-	"github.com/grioghar/lighthouse/pkg/notifications"
-	t "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions"
+	"github.com/grio-co/lighthouse/v2/internal/flags"
+	"github.com/grio-co/lighthouse/v2/internal/meta"
+	"github.com/grio-co/lighthouse/v2/pkg/api"
+	apiMetrics "github.com/grio-co/lighthouse/v2/pkg/api/metrics"
+	"github.com/grio-co/lighthouse/v2/pkg/api/rest"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
+	"github.com/grio-co/lighthouse/v2/pkg/api/update"
+	"github.com/grio-co/lighthouse/v2/pkg/config"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/filters"
+	"github.com/grio-co/lighthouse/v2/pkg/metrics"
+	"github.com/grio-co/lighthouse/v2/pkg/notifications"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 	"github.com/robfig/cron"
 	log "github.com/sirupsen/logrus"
 
@@ -62,7 +62,7 @@ func NewRootCommand() *cobra.Command {
 		Long: `
 	Lighthouse automatically updates running Docker containers whenever a new image is released.
 	Lighthouse is a maintained fork of containrrr/watchtower.
-	More information available at https://github.com/grioghar/lighthouse/.
+	More information available at https://github.com/grio-co/lighthouse/.
 	`,
 		Run:    Run,
 		PreRun: PreRun,

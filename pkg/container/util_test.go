@@ -1,7 +1,7 @@
 package container_test
 
 import (
-	wt "github.com/grioghar/lighthouse/pkg/types"
+	wt "github.com/grio-co/lighthouse/v2/pkg/types"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )

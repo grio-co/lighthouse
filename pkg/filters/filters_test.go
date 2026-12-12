@@ -3,7 +3,7 @@ package filters
 import (
 	"testing"
 
-	"github.com/grioghar/lighthouse/pkg/container/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/container/mocks"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 type previewData struct {

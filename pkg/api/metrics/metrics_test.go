@@ -11,9 +11,9 @@ import (
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 
-	"github.com/grioghar/lighthouse/pkg/api"
-	metricsAPI "github.com/grioghar/lighthouse/pkg/api/metrics"
-	"github.com/grioghar/lighthouse/pkg/metrics"
+	"github.com/grio-co/lighthouse/v2/pkg/api"
+	metricsAPI "github.com/grio-co/lighthouse/v2/pkg/api/metrics"
+	"github.com/grio-co/lighthouse/v2/pkg/metrics"
 )
 
 const (

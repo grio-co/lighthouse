@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/pkg/registry/manifest"
 	apiTypes "github.com/docker/docker/api/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/manifest"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )

@@ -1,10 +1,10 @@
 package registry
 
 import (
-	"github.com/grioghar/lighthouse/pkg/registry/helpers"
-	watchtowerTypes "github.com/grioghar/lighthouse/pkg/types"
 	ref "github.com/distribution/reference"
 	"github.com/docker/docker/api/types"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/helpers"
+	watchtowerTypes "github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 )
 

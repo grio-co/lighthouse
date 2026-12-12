@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	ty "github.com/grioghar/lighthouse/pkg/types"
+	ty "github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )

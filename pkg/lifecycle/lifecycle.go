@@ -1,8 +1,8 @@
 package lifecycle
 
 import (
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 )
 

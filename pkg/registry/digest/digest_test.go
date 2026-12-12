@@ -2,9 +2,9 @@ package digest_test
 
 import (
 	"fmt"
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/pkg/registry/digest"
-	wtTypes "github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/digest"
+	wtTypes "github.com/grio-co/lighthouse/v2/pkg/types"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/ghttp"

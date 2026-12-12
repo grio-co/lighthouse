@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/hostenv"
-	"github.com/grioghar/lighthouse/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/hostenv"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
 )
 
 var providersCommand = NewProvidersCommand()

@@ -9,9 +9,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/registry/helpers"
-	"github.com/grioghar/lighthouse/pkg/types"
 	ref "github.com/distribution/reference"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/helpers"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	"github.com/sirupsen/logrus"
 )
 

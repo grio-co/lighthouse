@@ -22,7 +22,7 @@ package proxmox
 import (
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
 )
 
 // Runner executes a command on the Proxmox node and returns how it finished.

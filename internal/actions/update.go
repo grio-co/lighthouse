@@ -6,12 +6,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/util"
-	"github.com/grioghar/lighthouse/pkg/container"
-	"github.com/grioghar/lighthouse/pkg/lifecycle"
-	"github.com/grioghar/lighthouse/pkg/session"
-	"github.com/grioghar/lighthouse/pkg/sorter"
-	"github.com/grioghar/lighthouse/pkg/types"
+	"github.com/grio-co/lighthouse/v2/internal/util"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	"github.com/grio-co/lighthouse/v2/pkg/lifecycle"
+	"github.com/grio-co/lighthouse/v2/pkg/session"
+	"github.com/grio-co/lighthouse/v2/pkg/sorter"
+	"github.com/grio-co/lighthouse/v2/pkg/types"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -1,7 +1,7 @@
 package metrics
 
 import (
-	"github.com/grioghar/lighthouse/pkg/metrics"
+	"github.com/grio-co/lighthouse/v2/pkg/metrics"
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"

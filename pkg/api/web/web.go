@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/grioghar/lighthouse/pkg/api/auth"
-	"github.com/grioghar/lighthouse/pkg/api/rest"
-	"github.com/grioghar/lighthouse/pkg/api/store"
-	"github.com/grioghar/lighthouse/pkg/config"
+	"github.com/grio-co/lighthouse/v2/pkg/api/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/api/rest"
+	"github.com/grio-co/lighthouse/v2/pkg/api/store"
+	"github.com/grio-co/lighthouse/v2/pkg/config"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -1,8 +1,8 @@
 package registry_test
 
 import (
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	unit "github.com/grioghar/lighthouse/pkg/registry"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	unit "github.com/grio-co/lighthouse/v2/pkg/registry"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 

@@ -6,7 +6,7 @@
 # managers contending for the same dpkg lock on the same guest.
 [Unit]
 Description=Lighthouse update agent
-Documentation=https://github.com/grioghar/lighthouse
+Documentation=https://github.com/grio-co/lighthouse
 After=network-online.target
 Wants=network-online.target
 

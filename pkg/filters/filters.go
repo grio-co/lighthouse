@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	t "github.com/grioghar/lighthouse/pkg/types"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
 )
 
 // WatchtowerContainersFilter filters only watchtower containers

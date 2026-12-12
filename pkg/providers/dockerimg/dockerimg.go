@@ -19,10 +19,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/grioghar/lighthouse/internal/actions"
-	"github.com/grioghar/lighthouse/pkg/container"
-	t "github.com/grioghar/lighthouse/pkg/types"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/internal/actions"
+	"github.com/grio-co/lighthouse/v2/pkg/container"
+	t "github.com/grio-co/lighthouse/v2/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 // Provider updates Docker containers by replacing them with newer images.

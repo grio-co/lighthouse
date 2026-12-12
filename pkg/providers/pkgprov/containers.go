@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
-	"github.com/grioghar/lighthouse/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
 // Containers upgrades packages *inside* running Docker containers.

@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/grioghar/lighthouse/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/execx"
 )
 
 // Proxmox guest tags are lowercased and accept a restricted character set, so

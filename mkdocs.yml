@@ -1,6 +1,6 @@
 site_name: Lighthouse
-site_url: https://github.com/grioghar/lighthouse/
-repo_url: https://github.com/grioghar/lighthouse/
+site_url: https://github.com/grio-co/lighthouse/
+repo_url: https://github.com/grio-co/lighthouse/
 edit_uri: edit/main/docs/
 theme:
   name: 'material'
@@ -29,7 +29,7 @@ markdown_extensions:
     - pymdownx.magiclink:
         repo_url_shortener: True
         provider: github
-        user: grioghar
+        user: grio-co
         repo: lighthouse
     - pymdownx.saneheaders
     - pymdownx.tabbed:

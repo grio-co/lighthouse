@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grioghar/lighthouse/internal/actions/mocks"
-	"github.com/grioghar/lighthouse/pkg/registry/auth"
+	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
 
-	wtTypes "github.com/grioghar/lighthouse/pkg/types"
 	ref "github.com/distribution/reference"
+	wtTypes "github.com/grio-co/lighthouse/v2/pkg/types"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 )
