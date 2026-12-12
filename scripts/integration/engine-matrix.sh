@@ -48,7 +48,12 @@ case "$ENGINE" in
     # This image shares the host's namespaces with every container, because it
     # is meant to run nested. Go back to Podman's defaults for the ones that
     # change what a container's configuration looks like.
-    docker run -d --privileged --label lighthouse-test=true --name "$BOX" \
+    #
+    # --init, because the main thread of the Podman service sometimes stays
+    # behind in a container's network namespace. "docker exec" joins the
+    # namespaces of process 1, so if that were Podman, the registry would
+    # suddenly be unreachable for every command run here.
+    docker run -d --init --privileged --label lighthouse-test=true --name "$BOX" \
       "quay.io/podman/stable:${VERSION}" sh -c '
         mkdir -p /run/podman /etc/containers/registries.conf.d
         printf "[[registry]]\nlocation = \"localhost:5000\"\ninsecure = true\n" \
