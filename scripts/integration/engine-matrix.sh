@@ -81,7 +81,7 @@ e run -d --name registry --network host "$registry_ref" >/dev/null
 publish() {
   local rev=$1 extra=${2:-}
   printf 'FROM %s\nLABEL rev=%s\n%b\nCMD ["sh","-c","trap exit TERM; while :; do sleep 1; done"]\n' \
-    "$busybox_ref" "$rev" "$extra" | e build -t "$APP:latest" - >/dev/null
+    "$busybox_ref" "$rev" "$extra" | e build -q -t "$APP:latest" - >/dev/null
   local try
   for try in 1 2 3 4 5; do
     if e push "$APP:latest" >/dev/null 2>&1; then return; fi
@@ -116,8 +116,10 @@ expect() {
 log "a newer image is pulled and the container keeps its settings"
 publish 1
 e network create appnet >/dev/null
+e network create sidenet >/dev/null
 e run -d --name app --network appnet -e KEEP=me -v appdata:/data -p 18080:80 \
   --mac-address "$MAC" --restart unless-stopped "$APP:latest" >/dev/null
+e network connect --alias side-alias sidenet app
 publish_newer 2
 expect "revision before" 1 "$(field '{{index .Config.Labels "rev"}}')"
 lighthouse
@@ -125,8 +127,10 @@ expect "revision"       2              "$(field '{{index .Config.Labels "rev"}}'
 expect "running"        true           "$(field '{{.State.Running}}')"
 expect "restart policy" unless-stopped "$(field '{{.HostConfig.RestartPolicy.Name}}')"
 expect "volume"         appdata        "$(field '{{range .Mounts}}{{.Name}}{{end}}')"
-expect "network"        appnet         "$(field '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
-expect "configured MAC" "$MAC"         "$(field '{{range .NetworkSettings.Networks}}{{.MacAddress}}{{end}}')"
+expect "networks"       "appnet sidenet " "$(field '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}')"
+field '{{json .NetworkSettings.Networks.sidenet.Aliases}}' | grep -q side-alias || fail "network alias was lost"
+echo "ok: network alias kept"
+expect "configured MAC" "$MAC"         "$(field '{{.NetworkSettings.Networks.appnet.MacAddress}}')"
 expect "host port"      18080          "$(field '{{(index (index .HostConfig.PortBindings "80/tcp") 0).HostPort}}')"
 field '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'KEEP=me' || fail "environment was lost"
 echo "ok: environment kept"
@@ -142,7 +146,7 @@ lighthouse --health-gated --health-timeout 20s || true
 expect "revision after rollback" 2    "$(field '{{index .Config.Labels "rev"}}')"
 expect "running after rollback"  true "$(field '{{.State.Running}}')"
 
-expect "MAC after rollback" "$MAC" "$(field '{{range .NetworkSettings.Networks}}{{.MacAddress}}{{end}}')"
+expect "MAC after rollback" "$MAC" "$(field '{{.NetworkSettings.Networks.appnet.MacAddress}}')"
 
 log "an assigned MAC address is not turned into a fixed one"
 e rm -f app >/dev/null

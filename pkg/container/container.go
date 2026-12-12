@@ -293,7 +293,9 @@ func (c Container) GetCreateConfig() *dockercontainer.Config {
 		config.User = ""
 	}
 
-	if hostConfig.NetworkMode.IsContainer() {
+	// Inspect reports the hostname of the host or the other container here, and
+	// the engine refuses to create a container that sets it.
+	if hostConfig.NetworkMode.IsContainer() || hostConfig.UTSMode.IsHost() {
 		config.Hostname = ""
 	}
 

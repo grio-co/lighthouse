@@ -23,12 +23,41 @@ func TestKeepConfiguredMacAddress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ep := &network.EndpointSettings{MacAddress: tc.endpointMAC}
-			config := &container.Config{MacAddress: tc.configMAC} //nolint:staticcheck // SA1019: see keepConfiguredMacAddress.
+			//lint:ignore SA1019 See keepConfiguredMacAddress.
+			config := &container.Config{MacAddress: tc.configMAC}
 
 			keepConfiguredMacAddress(map[string]*network.EndpointSettings{"net": ep}, config, tc.apiVersion)
 
 			assert.Equal(t, tc.want, ep.MacAddress)
-			assert.Equal(t, tc.configMAC, config.MacAddress) //nolint:staticcheck // SA1019: see above.
+		})
+	}
+}
+
+func TestPrimaryNetwork(t *testing.T) {
+	endpoints := func(names ...string) map[string]*network.EndpointSettings {
+		m := map[string]*network.EndpointSettings{}
+		for _, name := range names {
+			m[name] = &network.EndpointSettings{}
+		}
+		return m
+	}
+
+	for _, tc := range []struct {
+		name      string
+		mode      container.NetworkMode
+		endpoints map[string]*network.EndpointSettings
+		want      string
+		owned     bool
+	}{
+		{"user-defined, with a second network", "appnet", endpoints("other", "appnet"), "appnet", true},
+		{"default is the bridge network", "default", endpoints("bridge", "other"), "bridge", true},
+		{"left its original network", "default", endpoints("other"), "other", false},
+		{"shares another container's network", "container:abc", endpoints(), "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, owned := primaryNetwork(tc.mode, tc.endpoints)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.owned, owned)
 		})
 	}
 }

@@ -265,7 +265,8 @@ func (client dockerClient) GetNetworkConfig(c t.Container) *network.NetworkingCo
 func keepConfiguredMacAddress(endpoints map[string]*network.EndpointSettings, config *container.Config, apiVersion string) {
 	configured := ""
 	if config != nil && versions.GreaterThanOrEqualTo(apiVersion, "1.44") {
-		configured = config.MacAddress //nolint:staticcheck // SA1019: still how inspect reports a configured address.
+		//lint:ignore SA1019 This is still how inspect reports a configured address.
+		configured = config.MacAddress
 	}
 	for _, ep := range endpoints {
 		if ep != nil && ep.MacAddress != configured {
@@ -285,6 +286,28 @@ func (client dockerClient) StartContainerWithImage(c t.Container, imageID t.Imag
 	return client.startContainer(c, imageID)
 }
 
+// primaryNetwork picks the network to create a container on. That is the one its
+// network mode names, and then the container is already connected correctly
+// (owned is true). Reconnecting it would lose a configured MAC address, which
+// the engine forgets when a stopped container is connected to a network.
+//
+// A container that has left the network its mode names has no such network. Any
+// other one is returned instead, and has to be disconnected and connected again
+// so that the engine drops the one from the network mode.
+func primaryNetwork(mode container.NetworkMode, endpoints map[string]*network.EndpointSettings) (name string, owned bool) {
+	name = mode.NetworkName()
+	if mode.IsDefault() {
+		name = network.NetworkBridge
+	}
+	if _, ok := endpoints[name]; ok {
+		return name, true
+	}
+	for name := range endpoints {
+		return name, false
+	}
+	return "", false
+}
+
 func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID) (t.ContainerID, error) {
 	bg := context.Background()
 	// Work on a copy: the Docker client clears fields on the config it is given,
@@ -297,43 +320,39 @@ func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID
 	hostConfig := c.GetCreateHostConfig()
 	networkConfig := client.GetNetworkConfig(c)
 
-	// simpleNetworkConfig is a networkConfig with only 1 network.
+	// Older engines accept only one network when creating a container, so the
+	// rest are connected afterwards.
 	// see: https://github.com/docker/docker/issues/29265
-	simpleNetworkConfig := func() *network.NetworkingConfig {
-		oneEndpoint := make(map[string]*network.EndpointSettings)
-		for k, v := range networkConfig.EndpointsConfig {
-			oneEndpoint[k] = v
-			// we only need 1
-			break
-		}
-		return &network.NetworkingConfig{EndpointsConfig: oneEndpoint}
-	}()
+	firstNetwork, ownsFirst := primaryNetwork(hostConfig.NetworkMode, networkConfig.EndpointsConfig)
+	firstNetworkConfig := &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{}}
+	if ep, ok := networkConfig.EndpointsConfig[firstNetwork]; ok {
+		firstNetworkConfig.EndpointsConfig[firstNetwork] = ep
+	}
 
 	name := c.Name()
 
 	log.Infof("Creating %s", name)
 
-	createdContainer, err := client.api.ContainerCreate(bg, config, hostConfig, simpleNetworkConfig, nil, name)
+	createdContainer, err := client.api.ContainerCreate(bg, config, hostConfig, firstNetworkConfig, nil, name)
 	if err != nil {
 		return "", err
 	}
 
-	if !(hostConfig.NetworkMode.IsHost()) {
-
-		for k := range simpleNetworkConfig.EndpointsConfig {
-			err = client.api.NetworkDisconnect(bg, k, createdContainer.ID, true)
-			if err != nil {
+	if !hostConfig.NetworkMode.IsHost() {
+		if !ownsFirst && firstNetwork != "" {
+			if err := client.api.NetworkDisconnect(bg, firstNetwork, createdContainer.ID, true); err != nil {
 				return "", err
 			}
 		}
 
 		for k, v := range networkConfig.EndpointsConfig {
-			err = client.api.NetworkConnect(bg, k, createdContainer.ID, v)
-			if err != nil {
+			if ownsFirst && k == firstNetwork {
+				continue
+			}
+			if err := client.api.NetworkConnect(bg, k, createdContainer.ID, v); err != nil {
 				return "", err
 			}
 		}
-
 	}
 
 	createdContainerID := t.ContainerID(createdContainer.ID)
