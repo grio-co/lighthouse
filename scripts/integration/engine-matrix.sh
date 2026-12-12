@@ -94,7 +94,9 @@ publish() {
     printf 'push attempt %s failed: %s\n' "$try" "$output"
     sleep "$try"
   done
-  e logs --tail 20 registry 2>&1 || true
+  e ps -a || true
+  e container inspect --format 'registry: {{json .State}}' registry || true
+  docker exec "$BOX" sh -c 'dmesg 2>/dev/null | tail -15; free -m 2>/dev/null' || true
   fail "could not push $APP:latest rev $rev"
 }
 
