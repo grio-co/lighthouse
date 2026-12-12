@@ -174,11 +174,15 @@ expect_mac "MAC after rollback"
 expect_no_leftovers
 
 log "an update that can't start is undone"
-publish_newer 4 'ENTRYPOINT ["/does-not-exist"]'
-lighthouse || true
-expect "container ID" "$before" "$(field '{{.Id}}')"
-expect "running"      true      "$(field '{{.State.Running}}')"
-expect_no_leftovers
+# Repeated, because Podman often keeps the failed container's port reserved for
+# up to two minutes, but not always. See startAgain in pkg/container/client.go.
+for _ in 1 2 3; do
+  publish_newer 4 'ENTRYPOINT ["/does-not-exist"]'
+  lighthouse || true
+  expect "container ID" "$before" "$(field '{{.Id}}')"
+  expect "running"      true      "$(field '{{.State.Running}}')"
+  expect_no_leftovers
+done
 
 log "a container that was rolled back still gets later updates"
 publish_newer 5
