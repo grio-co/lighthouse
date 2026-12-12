@@ -16,6 +16,7 @@ VERSION=${2:?usage: engine-matrix.sh docker|podman VERSION}
 LIGHTHOUSE_IMAGE=${LIGHTHOUSE_IMAGE:-lighthouse:it}
 BOX="lighthouse-it-${ENGINE}-${VERSION//[^a-zA-Z0-9]/-}-$$"
 APP=localhost:5000/app
+MAC=02:11:22:33:44:55
 
 log()  { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nFAIL: %s\n' "$*" >&2; exit 1; }
@@ -89,16 +90,22 @@ publish() {
   fail "could not push $APP:latest rev $rev"
 }
 
-# Point the engine's local :latest back at the image the container runs, so
-# that only a real pull can find the newer one.
-forget_latest() { e tag "$(e inspect --format '{{.Image}}' app)" "$APP:latest"; }
+# publish_newer REV [extra]: push a newer :latest, then point the engine's local
+# :latest back at the current image, so that only a real pull can find it. The
+# helper tag is dropped again so it can't keep the old image alive for rollback.
+publish_newer() {
+  e tag "$APP:latest" "$APP:current"
+  publish "$@"
+  e tag "$APP:current" "$APP:latest"
+  e rmi "$APP:current" >/dev/null
+}
 
 lighthouse() {
   e run --rm --security-opt label=disable --network host \
     -v "$SOCKET:/var/run/docker.sock" "$lighthouse_ref" --run-once --debug "$@" app
 }
 
-field() { e inspect --format "$1" app; }
+field() { e container inspect --format "$1" app; }
 
 expect() {
   local what=$1 want=$2 got=$3
@@ -110,9 +117,8 @@ log "a newer image is pulled and the container keeps its settings"
 publish 1
 e network create appnet >/dev/null
 e run -d --name app --network appnet -e KEEP=me -v appdata:/data -p 18080:80 \
-  --restart unless-stopped "$APP:latest" >/dev/null
-publish 2
-forget_latest
+  --mac-address "$MAC" --restart unless-stopped "$APP:latest" >/dev/null
+publish_newer 2
 expect "revision before" 1 "$(field '{{index .Config.Labels "rev"}}')"
 lighthouse
 expect "revision"       2              "$(field '{{index .Config.Labels "rev"}}')"
@@ -120,6 +126,7 @@ expect "running"        true           "$(field '{{.State.Running}}')"
 expect "restart policy" unless-stopped "$(field '{{.HostConfig.RestartPolicy.Name}}')"
 expect "volume"         appdata        "$(field '{{range .Mounts}}{{.Name}}{{end}}')"
 expect "network"        appnet         "$(field '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
+expect "configured MAC" "$MAC"         "$(field '{{range .NetworkSettings.Networks}}{{.MacAddress}}{{end}}')"
 expect "host port"      18080          "$(field '{{(index (index .HostConfig.PortBindings "80/tcp") 0).HostPort}}')"
 field '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'KEEP=me' || fail "environment was lost"
 echo "ok: environment kept"
@@ -130,10 +137,21 @@ lighthouse
 expect "container ID" "$before" "$(field '{{.Id}}')"
 
 log "an update that fails its healthcheck is rolled back"
-publish 3 'HEALTHCHECK --interval=1s --timeout=1s --retries=2 CMD false'
-forget_latest
+publish_newer 3 'HEALTHCHECK --interval=1s --timeout=1s --retries=2 CMD false'
 lighthouse --health-gated --health-timeout 20s || true
 expect "revision after rollback" 2    "$(field '{{index .Config.Labels "rev"}}')"
 expect "running after rollback"  true "$(field '{{.State.Running}}')"
+
+expect "MAC after rollback" "$MAC" "$(field '{{range .NetworkSettings.Networks}}{{.MacAddress}}{{end}}')"
+
+log "an assigned MAC address is not turned into a fixed one"
+e rm -f app >/dev/null
+publish 4
+e run -d --name app --network appnet "$APP:latest" >/dev/null
+publish_newer 5
+lighthouse
+expect "revision" 5 "$(field '{{index .Config.Labels "rev"}}')"
+expect "running" true "$(field '{{.State.Running}}')"
+expect "fixed MAC" "" "$(field '{{.Config.MacAddress}}' 2>/dev/null | sed 's/<no value>//' || true)"
 
 log "PASS: $ENGINE $VERSION"

@@ -15,14 +15,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// DockerAPIMinVersion is the default docker API version requested by the
-// client. Modern Docker daemons reject very old API versions (e.g. they report
-// "client version 1.25 is too old. Minimum supported API version is 1.40"),
-// which previously caused Lighthouse to crash-loop. 1.40 (Docker Engine 19.03)
-// is a widely-supported floor. When DOCKER_API_VERSION is left unset the client
-// negotiates the daemon's version automatically instead of pinning this value.
-const DockerAPIMinVersion string = "1.40"
-
 var defaultInterval = int((time.Hour * 24).Seconds())
 
 // RegisterDockerFlags that are used directly by the docker api client
@@ -30,7 +22,7 @@ func RegisterDockerFlags(rootCmd *cobra.Command) {
 	flags := rootCmd.PersistentFlags()
 	flags.StringP("host", "H", envString("DOCKER_HOST"), "daemon socket to connect to")
 	flags.BoolP("tlsverify", "v", envBool("DOCKER_TLS_VERIFY"), "use TLS and verify the remote")
-	flags.StringP("api-version", "a", envString("DOCKER_API_VERSION"), "api version to use by docker client")
+	flags.StringP("api-version", "a", envString("DOCKER_API_VERSION"), "pin the docker api version instead of negotiating it with the daemon")
 }
 
 // RegisterSystemFlags that are used by watchtower to modify the program flow
@@ -485,7 +477,9 @@ func envDuration(key string) time.Duration {
 func SetDefaults() {
 	viper.AutomaticEnv()
 	viper.SetDefault("DOCKER_HOST", "unix:///var/run/docker.sock")
-	viper.SetDefault("DOCKER_API_VERSION", DockerAPIMinVersion)
+	// DOCKER_API_VERSION deliberately has no default. EnvConfig exports whatever
+	// value it has, and any value pins the client: negotiation is switched off
+	// and daemons that have dropped that version refuse every request.
 	viper.SetDefault("WATCHTOWER_POLL_INTERVAL", defaultInterval)
 	viper.SetDefault("WATCHTOWER_TIMEOUT", time.Second*10)
 	viper.SetDefault("WATCHTOWER_NOTIFICATIONS", []string{})

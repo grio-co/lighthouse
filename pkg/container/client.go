@@ -12,6 +12,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
+	"github.com/docker/docker/api/types/versions"
 	sdkClient "github.com/docker/docker/client"
 	log "github.com/sirupsen/logrus"
 
@@ -43,7 +44,7 @@ type Client interface {
 // The client reads its configuration from the following environment variables:
 //   - DOCKER_HOST			the docker-engine host to send api requests to
 //   - DOCKER_TLS_VERIFY		whether to verify tls certificates
-//   - DOCKER_API_VERSION	the minimum docker api version to work with
+//   - DOCKER_API_VERSION	pins the docker api version; negotiated when unset
 func NewClient(opts ClientOptions) Client {
 	// WithAPIVersionNegotiation lets the client agree on a mutually-supported API
 	// version with the daemon when DOCKER_API_VERSION is not explicitly pinned.
@@ -247,7 +248,30 @@ func (client dockerClient) GetNetworkConfig(c t.Container) *network.NetworkingCo
 
 		ep.Aliases = aliases
 	}
+
+	keepConfiguredMacAddress(config.EndpointsConfig, c.ContainerInfo().Config, client.api.ClientVersion())
 	return config
+}
+
+// keepConfiguredMacAddress clears the MAC addresses the engine assigned by
+// itself, leaving only one the user asked for.
+//
+// Inspect reports an endpoint's MAC address the same way in both cases. Sending
+// an assigned one back would be wrong twice over: the client refuses to create
+// the container at all below API 1.44, by which point the old container is
+// already gone, and above that it turns a temporary address into a fixed one.
+// The configured address is the one the engine also reports in Config.MacAddress.
+// Below API 1.44 that field carries it into the new container without our help.
+func keepConfiguredMacAddress(endpoints map[string]*network.EndpointSettings, config *container.Config, apiVersion string) {
+	configured := ""
+	if config != nil && versions.GreaterThanOrEqualTo(apiVersion, "1.44") {
+		configured = config.MacAddress //nolint:staticcheck // SA1019: still how inspect reports a configured address.
+	}
+	for _, ep := range endpoints {
+		if ep != nil && ep.MacAddress != configured {
+			ep.MacAddress = ""
+		}
+	}
 }
 
 func (client dockerClient) StartContainer(c t.Container) (t.ContainerID, error) {
@@ -263,7 +287,10 @@ func (client dockerClient) StartContainerWithImage(c t.Container, imageID t.Imag
 
 func (client dockerClient) startContainer(c t.Container, imageOverride t.ImageID) (t.ContainerID, error) {
 	bg := context.Background()
-	config := c.GetCreateConfig()
+	// Work on a copy: the Docker client clears fields on the config it is given,
+	// and a rollback needs the original values to create the container again.
+	createConfig := *c.GetCreateConfig()
+	config := &createConfig
 	if imageOverride != "" {
 		config.Image = string(imageOverride)
 	}
