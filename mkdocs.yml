@@ -36,12 +36,16 @@ markdown_extensions:
         alternate_style: true
 nav:
    - 'Home': 'index.md'
-   - 'Introduction': 'introduction.md'
-   - 'Positioning': 'POSITIONING.md'
-   - 'Usage overview': 'usage-overview.md'
-   - 'Arguments': 'arguments.md'
-   - 'Notifications': 'notifications.md'
-   - 'Fleet updates': 'fleet-updates.md'
+   - 'Quick start': 'quick-start.md'
+   - 'Coming from Watchtower': 'migration.md'
+   - 'Proxmox and packages':
+     - 'Setup': 'proxmox.md'
+     - 'How it works': 'fleet-updates.md'
+   - 'Threat model': 'threat-model.md'
+   - 'Settings': 'arguments.md'
+   - 'Notifications':
+     - 'Overview': 'notifications.md'
+     - 'Template preview': 'template-preview.md'
    - 'Container selection': 'container-selection.md'
    - 'Private registries': 'private-registries.md'
    - 'Linked containers': 'linked-containers.md'
@@ -50,7 +54,8 @@ nav:
    - 'Stop signals': 'stop-signals.md'
    - 'Lifecycle hooks': 'lifecycle-hooks.md'
    - 'Running multiple instances': 'running-multiple-instances.md'
-   - 'HTTP API Mode': 'http-api-mode.md'
+   - 'HTTP API': 'http-api-mode.md'
    - 'Metrics': 'metrics.md'
+   - 'Positioning': 'POSITIONING.md'
 plugins:
     - search

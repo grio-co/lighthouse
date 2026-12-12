@@ -4,13 +4,13 @@
 # nothing but the socket. The second also watches a Proxmox node, which needs
 # ssh -- pct and pvesh exist only on the node, so the commands have to land
 # there even though the process lives here.
+#
+# To build the image yourself instead:
+#   docker build -t ghcr.io/grio-co/lighthouse:latest-agent -f dockerfiles/Dockerfile.agent .
 services:
   # Containers only. Works anywhere Docker does.
   lighthouse:
-    build:
-      context: ../..
-      dockerfile: dockerfiles/Dockerfile.agent
-    image: lighthouse-agent:latest
+    image: ghcr.io/grio-co/lighthouse:latest-agent
     container_name: lighthouse
     restart: unless-stopped
     environment:
@@ -18,7 +18,7 @@ services:
       # check at the wrong hour and is easy to miss.
       TZ: America/Chicago
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     command:
       - agent
       - --schedule=0 0 4 * * *
@@ -26,19 +26,16 @@ services:
 
   # Docker plus a Proxmox node.
   lighthouse-fleet:
-    build:
-      context: ../..
-      dockerfile: dockerfiles/Dockerfile.agent
-    image: lighthouse-agent:latest
+    image: ghcr.io/grio-co/lighthouse:latest-agent
     container_name: lighthouse-fleet
     restart: unless-stopped
     profiles: ["fleet"]
     environment:
       TZ: America/Chicago
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Read-only key with no passphrase. BatchMode refuses to prompt, so a
-      # passphrase-protected key cannot be used unattended.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # It gives root on the node, see docs/proxmox.md. It can't have a
+      # passphrase, because nobody is there to type it.
       - ./ssh/id_ed25519:/root/.ssh/id_ed25519:ro
       # Without this the very first connection fails host key verification and
       # there is nobody to answer the prompt. Seed it with:
