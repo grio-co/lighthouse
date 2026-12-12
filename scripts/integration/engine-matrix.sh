@@ -217,6 +217,40 @@ lighthouse --health-timeout 5s
 expect "revision" 12 "$(field '{{index .Config.Labels "rev"}}')"
 expect_no_leftovers
 
+log "an interrupted update is undone at the next start"
+before=$(field '{{.Id}}')
+kept=app.lighthouse-old.${before:0:12}
+# Killed after the replacement was created, but before it was started.
+e stop -t 1 app >/dev/null
+e rename app "$kept"
+e create --name app --network appnet "$APP:latest" >/dev/null
+lighthouse
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+expect_no_leftovers
+# Killed while the container was still stopping.
+e rename app "$kept"
+lighthouse
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "running"      true      "$(field '{{.State.Running}}')"
+expect_no_leftovers
+
+log "lifecycle hooks run and can postpone an update"
+e rm -f app >/dev/null
+publish 20
+# The hook postpones the update until the file exists.
+e run -d --name app --network appnet \
+  --label lighthouse.lifecycle.pre-update='test -e /tmp/ready || exit 75' \
+  --label lighthouse.lifecycle.post-update='echo done > /tmp/hooked' "$APP:latest" >/dev/null
+publish_newer 21
+lighthouse --enable-lifecycle-hooks || true
+expect "revision while postponed" 20 "$(field '{{index .Config.Labels "rev"}}')"
+e exec app touch /tmp/ready
+lighthouse --enable-lifecycle-hooks
+expect "revision"         21   "$(field '{{index .Config.Labels "rev"}}')"
+expect "post-update hook" done "$(e exec app cat /tmp/hooked)"
+expect_no_leftovers
+
 log "an assigned MAC address is not turned into a fixed one"
 e rm -f app >/dev/null
 publish 6

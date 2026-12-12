@@ -422,6 +422,17 @@ Environment Variable: WATCHTOWER_HEALTH_GATED
              Default: false
 ```
 
+### Interrupted updates
+During an update, the previous container is kept as `<name>.lighthouse-old.<id>`. If Lighthouse is
+stopped before the update is finished, it brings that container back the next time it starts.
+
+If a newer container has already run under the name, Lighthouse changes nothing, because it can't
+tell whether that one works. It logs the name of the previous container, so you can check and remove
+one of the two.
+
+Nothing is brought back with `--monitor-only`, or while another Lighthouse container is running in
+the same scope.
+
 ### Checking an address
 Many images have no healthcheck, and a container can run without doing its job. Add the
 label `lighthouse.probe` to have Lighthouse check an address after an update:

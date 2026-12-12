@@ -13,6 +13,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	"github.com/grio-co/lighthouse/v2/internal/actions"
 	"github.com/grio-co/lighthouse/v2/pkg/container"
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
 	"github.com/grio-co/lighthouse/v2/pkg/filters"
@@ -132,6 +133,15 @@ func runAgent(cmd *cobra.Command, names []string) error {
 		Concurrency: concurrency,
 		Include:     include,
 		Exclude:     exclude,
+	}
+
+	if monitorOnly, _ := f.GetBool("monitor-only"); apply && !monitorOnly {
+		scope, _ := f.GetString("scope")
+		for _, p := range providers {
+			if d, ok := p.(*dockerimg.Provider); ok {
+				actions.RecoverInterrupted(d.Client, d.Params.Filter, scope, hostenv.InDockerContainer())
+			}
+		}
 	}
 
 	names2 := make([]string, 0, len(providers))

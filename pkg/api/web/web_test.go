@@ -1,13 +1,14 @@
 package web
 
 import (
+	dockerContainer "github.com/moby/moby/api/types/container"
+
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	dockerContainer "github.com/docker/docker/api/types/container"
 	"github.com/grio-co/lighthouse/v2/internal/actions/mocks"
 	"github.com/grio-co/lighthouse/v2/pkg/api/auth"
 	"github.com/grio-co/lighthouse/v2/pkg/api/rest"
