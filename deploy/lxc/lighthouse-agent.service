@@ -17,17 +17,15 @@ ExecStart=/usr/local/bin/lighthouse agent $LIGHTHOUSE_ARGS
 Restart=on-failure
 RestartSec=30s
 
-# The agent runs package managers, so it needs root on whatever it is
-# upgrading. These limits constrain everything that is not that.
-NoNewPrivileges=true
-ProtectHome=true
-PrivateTmp=true
-ProtectKernelTunables=true
-ProtectControlGroups=true
-RestrictSUIDSGID=true
-# ProtectSystem is deliberately NOT strict: when this runs on the node itself,
-# apt has to write to /usr and /var.
-ProtectSystem=false
+# No sandboxing here, on purpose. Package managers inherit whatever this unit is
+# denied, and an upgrade that is stopped halfway is worse than no sandbox:
+#
+#   RestrictSUIDSGID        dpkg can't install sudo, passwd and the like
+#   ProtectControlGroups    pct can't enter guests
+#   ProtectKernelTunables   package scripts can't apply sysctl settings
+#   ProtectHome             ssh can't read root's known_hosts
+#
+# What limits the agent is leaving out --apply: then it only reports.
 
 [Install]
 WantedBy=multi-user.target
