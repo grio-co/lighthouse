@@ -41,6 +41,7 @@ type Client interface {
 	ProbeContainer(id t.ContainerID, address string) error
 	RenameContainer(t.Container, string) error
 	IsContainerStale(t.Container, t.UpdateParams) (stale bool, latestImage t.ImageID, err error)
+	LookForUpdate(t.Container, t.UpdateParams) (available bool, err error)
 	ExecuteCommand(containerID t.ContainerID, command string, timeout int) (SkipUpdate bool, err error)
 	RemoveImageByID(t.ImageID) error
 	WarnOnHeadPullFailed(container t.Container) bool
@@ -738,7 +739,7 @@ func (client dockerClient) PullImage(ctx context.Context, container t.Container)
 	}
 
 	if strings.HasPrefix(imageName, "sha256:") {
-		return fmt.Errorf("container uses a pinned image, and cannot be updated by watchtower")
+		return errPinnedImage
 	}
 
 	log.WithFields(fields).Debugf("Trying to load authentication credentials.")

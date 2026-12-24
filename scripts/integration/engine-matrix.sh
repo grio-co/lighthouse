@@ -263,4 +263,25 @@ if [ "$ENGINE" = docker ]; then
   expect "fixed MAC" "" "$(field '{{.Config.MacAddress}}' 2>/dev/null | sed 's/<no value>//' || true)"
 fi
 
+log "a dry run changes and downloads nothing"
+before=$(field '{{.Id}}')
+publish_newer 8
+local_image=$(e image inspect --format '{{.Id}}' "$APP:latest")
+report=$(lighthouse --dry-run)
+echo "$report"
+# Podman can't ask a registry without TLS what its newest image is.
+action=update
+[ "$ENGINE" = podman ] && action=unknown
+grep -Eq "^app +$APP:latest +$action " <<<"$report" || fail "the dry run does not say '$action'"
+expect "container ID" "$before" "$(field '{{.Id}}')"
+expect "local image" "$local_image" "$(e image inspect --format '{{.Id}}' "$APP:latest")"
+
+log "updates wait for the update window"
+days=(Sun Mon Tue Wed Thu Fri Sat)
+lighthouse --update-window "${days[($(date -u +%w) + 3) % 7]} 02:00-03:00"
+expect "container ID outside the window" "$before" "$(field '{{.Id}}')"
+lighthouse --update-window "00:00-24:00"
+expect "revision inside the window" 8 "$(field '{{index .Config.Labels "rev"}}')"
+expect_no_leftovers
+
 log "PASS: $ENGINE $VERSION"

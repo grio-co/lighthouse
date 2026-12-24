@@ -6,11 +6,14 @@ import (
 
 // UpdateParams contains all different options available to alter the behavior of the Update func
 type UpdateParams struct {
-	Filter          Filter
-	Cleanup         bool
-	NoRestart       bool
-	Timeout         time.Duration
-	MonitorOnly     bool
+	Filter      Filter
+	Cleanup     bool
+	NoRestart   bool
+	Timeout     time.Duration
+	MonitorOnly bool
+	// Held means updates are outside the update window. Containers are only
+	// monitored, whatever their labels say.
+	Held            bool
 	NoPull          bool
 	LifecycleHooks  bool
 	RollingRestart  bool

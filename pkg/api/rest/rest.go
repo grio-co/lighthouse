@@ -19,6 +19,7 @@ import (
 // deliberately contains no secrets (API token, notification URLs/passwords).
 type ConfigInfo struct {
 	Schedule       string   `json:"schedule,omitempty"`
+	UpdateWindow   string   `json:"updateWindow,omitempty"`
 	Filtering      string   `json:"filtering,omitempty"`
 	Cleanup        bool     `json:"cleanup"`
 	NoRestart      bool     `json:"noRestart"`

@@ -8,11 +8,11 @@ hosts, see [Proxmox and packages](proxmox.md).
 ```bash
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  ghcr.io/grio-co/lighthouse --run-once --monitor-only
+  ghcr.io/grio-co/lighthouse --dry-run
 ```
 
-This checks every running container once and changes none of them. It does download newer images,
-because that is how Docker finds out what is new.
+This lists every running container and what Lighthouse would do with it. Nothing is changed or
+downloaded. More about [the dry run](arguments.md#dry_run).
 
 ## 2. Keep containers up to date
 
@@ -48,6 +48,9 @@ because that is how Docker finds out what is new.
 
 A schedule has six fields, and the first one is seconds. Without a schedule, Lighthouse checks every
 24 hours, for the first time 24 hours after it starts.
+
+To check often but only install updates at certain times, add an
+[update window](arguments.md#update_window), such as `LIGHTHOUSE_UPDATE_WINDOW="Sat,Sun 02:00-06:00"`.
 
 Every container is updated and restarted with the settings it already had, including Lighthouse itself.
 

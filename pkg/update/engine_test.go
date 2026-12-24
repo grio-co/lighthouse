@@ -290,3 +290,37 @@ func TestRegistrySelect(t *testing.T) {
 		t.Fatal("error should name the available providers")
 	}
 }
+
+func TestHeldUpdatesAreNotApplied(t *testing.T) {
+	p := &stub{name: "p", targets: []Target{{ID: "a"}, {ID: "b"}, {ID: "c"}}, serial: true,
+		outcome: map[string]Outcome{"a": Outdated, "b": Outdated, "c": Outdated}}
+	// The window closes after the first update.
+	e := &Engine{Providers: []Provider{p}, Apply: true, Hold: func() string {
+		if p.applied.Load() > 0 {
+			return "window closed"
+		}
+		return ""
+	}}
+	rep := e.Run(context.Background())
+	if got := p.applied.Load(); got != 1 {
+		t.Fatalf("applied %d updates, want 1", got)
+	}
+	held := 0
+	for _, r := range rep.Results {
+		if r.Outcome == Outdated && r.Detail == "checked (not applied: window closed)" {
+			held++
+		}
+	}
+	if held != 2 {
+		t.Fatalf("%d held updates reported, want 2: %+v", held, rep.Results)
+	}
+}
+
+func TestHeldBatchIsNotApplied(t *testing.T) {
+	b := &batchStub{stub: stub{name: "b", targets: []Target{{ID: "a"}}, outcome: map[string]Outcome{"a": Outdated}}}
+	e := &Engine{Providers: []Provider{b}, Apply: true, Hold: func() string { return "window closed" }}
+	rep := e.Run(context.Background())
+	if len(b.gotBatch) != 0 || rep.Results[0].Outcome != Outdated {
+		t.Fatalf("held batch was applied: %+v %+v", b.gotBatch, rep.Results)
+	}
+}

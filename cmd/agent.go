@@ -25,6 +25,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
 	t "github.com/grio-co/lighthouse/v2/pkg/types"
 	"github.com/grio-co/lighthouse/v2/pkg/update"
+	"github.com/grio-co/lighthouse/v2/pkg/window"
 )
 
 var agentCommand = NewAgentCommand()
@@ -117,6 +118,20 @@ func runAgent(cmd *cobra.Command, names []string) error {
 	}
 
 	apply, _ := f.GetBool("apply")
+	dry, _ := f.GetBool("dry-run")
+	if dry {
+		apply = false
+		for _, p := range providers {
+			if d, ok := p.(*dockerimg.Provider); ok {
+				d.DryRun = true
+			}
+		}
+	}
+	windowText, _ := f.GetString("update-window")
+	windows, err := window.Parse(windowText)
+	if err != nil {
+		return err
+	}
 	include, _ := f.GetStringSlice("include")
 	exclude, _ := f.GetStringSlice("exclude")
 	concurrency, _ := f.GetInt("concurrency")
@@ -124,6 +139,7 @@ func runAgent(cmd *cobra.Command, names []string) error {
 	engine := &update.Engine{
 		Providers:   providers,
 		Apply:       apply,
+		Hold:        func() string { return windows.Closed(time.Now()) },
 		Concurrency: concurrency,
 		Include:     include,
 		Exclude:     exclude,
@@ -145,6 +161,9 @@ func runAgent(cmd *cobra.Command, names []string) error {
 	mode := "check-only (pass --apply to install)"
 	if apply {
 		mode = "applying updates"
+		if !windows.Always() {
+			mode += fmt.Sprintf(" during %q", windows)
+		}
 	}
 	log.Infof("providers: %s; %s", strings.Join(names2, ", "), mode)
 
@@ -153,10 +172,14 @@ func runAgent(cmd *cobra.Command, names []string) error {
 
 	schedule, _ := f.GetString("schedule")
 	interval, _ := f.GetDuration("interval")
+	if dry {
+		// A dry run is for whoever started it, so it notifies nobody.
+		return runOnceAndReport(ctx, engine, nil)
+	}
 	if schedule == "" && interval == 0 {
 		return runOnceAndReport(ctx, engine, notifier)
 	}
-	return runScheduled(ctx, engine, notifier, schedule, interval)
+	return runScheduled(ctx, engine, notifier, schedule, interval, windows)
 }
 
 // buildRegistry enables the providers this deployment can actually use.
@@ -297,7 +320,9 @@ func dockerHost() string {
 func runOnceAndReport(ctx context.Context, e *update.Engine, n *agentNotifier) error {
 	rep := e.Run(ctx)
 	printAgentReport(rep, e.Apply)
-	n.Notify(rep)
+	if n != nil {
+		n.Notify(rep)
+	}
 	// A target that failed its check is a real failure and should be visible
 	// to whatever ran this -- a systemd timer, a CI job, a cron mail.
 	for _, r := range rep.Results {
@@ -311,7 +336,7 @@ func runOnceAndReport(ctx context.Context, e *update.Engine, n *agentNotifier) e
 	return nil
 }
 
-func runScheduled(ctx context.Context, e *update.Engine, n *agentNotifier, schedule string, interval time.Duration) error {
+func runScheduled(ctx context.Context, e *update.Engine, n *agentNotifier, schedule string, interval time.Duration, windows window.Windows) error {
 	if schedule == "" {
 		// robfig/cron's @every takes a duration string directly, so an
 		// interval is just a schedule spelled differently.
@@ -327,6 +352,9 @@ func runScheduled(ctx context.Context, e *update.Engine, n *agentNotifier, sched
 		}
 	}); err != nil {
 		return fmt.Errorf("invalid schedule %q: %w", schedule, err)
+	}
+	if e.Apply {
+		warnIfNeverInWindow(windows, c.Entries()[0].Schedule)
 	}
 	c.Start()
 	log.Infof("scheduled: %s", schedule)

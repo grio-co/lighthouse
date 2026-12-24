@@ -21,6 +21,8 @@ type TestData struct {
 	NameOfContainerToKeep   string
 	Containers              []t.Container
 	Staleness               map[string]bool
+	// LookErrors are returned by LookForUpdate, by container name.
+	LookErrors map[string]error
 	// Health is returned by GetContainerHealth, letting tests drive the
 	// health-gated rollback path.
 	Health t.HealthState
@@ -149,6 +151,15 @@ func (client MockClient) IsContainerStale(cont t.Container, params t.UpdateParam
 		stale = true
 	}
 	return stale, client.TestData.NewestImage, nil
+}
+
+// LookForUpdate is a mock method returning the LookError or Staleness of the container
+func (client MockClient) LookForUpdate(cont t.Container, params t.UpdateParams) (bool, error) {
+	if err := client.TestData.LookErrors[cont.Name()]; err != nil {
+		return false, err
+	}
+	stale, _, err := client.IsContainerStale(cont, params)
+	return stale, err
 }
 
 // WarnOnHeadPullFailed is always true for the mock client

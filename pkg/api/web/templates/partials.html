@@ -4,6 +4,7 @@
   <div class="card"><div class="k">Watched</div><div class="v">{{.WatchedContainers}}</div></div>
   <div class="card"><div class="k">Scan</div><div class="v">{{if .ScanRunning}}<span class="run">running…</span>{{else}}idle{{end}}</div></div>
   <div class="card"><div class="k">Schedule</div><div class="v mono">{{if .Schedule}}{{.Schedule}}{{else}}interval{{end}}</div></div>
+  {{if .UpdateWindow}}<div class="card"><div class="k">Update window</div><div class="v mono">{{.UpdateWindow}}</div></div>{{end}}
   <div class="card"><div class="k">Version</div><div class="v mono">{{.Version}}</div></div>
   {{with .LastScan}}<div class="card"><div class="k">Last scan</div><div class="v">{{.Updated}} updated · {{.Failed}} failed · {{.Scanned}} scanned</div></div>{{end}}
 </div>

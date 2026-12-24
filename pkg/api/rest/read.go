@@ -27,6 +27,7 @@ type StatusDTO struct {
 	WatchedContainers int            `json:"watchedContainers"`
 	ScanRunning       bool           `json:"scanRunning"`
 	Schedule          string         `json:"schedule,omitempty"`
+	UpdateWindow      string         `json:"updateWindow,omitempty"`
 	Filtering         string         `json:"filtering,omitempty"`
 	LastScan          *store.Session `json:"lastScan,omitempty"`
 }
@@ -50,6 +51,7 @@ func (h *Handlers) Status() StatusDTO {
 		WatchedContainers: watched,
 		ScanRunning:       h.scanRunning(),
 		Schedule:          h.deps.Config.Schedule,
+		UpdateWindow:      h.deps.Config.UpdateWindow,
 		Filtering:         h.deps.Config.Filtering,
 	}
 	if last, ok := h.deps.Store.Last(); ok {

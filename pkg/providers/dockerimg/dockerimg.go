@@ -16,6 +16,7 @@ package dockerimg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -31,6 +32,8 @@ type Provider struct {
 	// Params is the existing update configuration, passed through untouched so
 	// that every flag the Docker path already honours keeps working.
 	Params t.UpdateParams
+	// DryRun only asks the registry, and downloads nothing.
+	DryRun bool
 	// Host describes where the daemon is, for the report.
 	Host string
 }
@@ -82,6 +85,10 @@ func (p *Provider) Check(_ context.Context, target update.Target) update.Result 
 			Detail: "no longer present: " + err.Error()}
 	}
 
+	if p.DryRun {
+		return p.look(c, target)
+	}
+
 	stale, newest, err := p.Client.IsContainerStale(c, p.Params)
 	if err != nil {
 		return update.Result{Target: target, Outcome: update.Failed, Err: err,
@@ -109,6 +116,24 @@ func (p *Provider) Check(_ context.Context, target update.Target) update.Result 
 	res.Outcome = update.Outdated
 	res.Detail = fmt.Sprintf("%s: newer image %s", c.ImageName(), newest.ShortID())
 	return res
+}
+
+// look is Check for a dry run.
+func (p *Provider) look(c t.Container, target update.Target) update.Result {
+	available, err := p.Client.LookForUpdate(c, p.Params)
+	switch {
+	case errors.Is(err, container.ErrNeedsDownload):
+		return update.Result{Target: target, Outcome: update.Skipped,
+			Detail: c.ImageName() + ": " + err.Error()}
+	case err != nil:
+		return update.Result{Target: target, Outcome: update.Failed, Err: err,
+			Detail: "checking image: " + err.Error()}
+	case available:
+		return update.Result{Target: target, Outcome: update.Outdated,
+			Detail: c.ImageName() + ": newer image available"}
+	}
+	return update.Result{Target: target, Outcome: update.UpToDate,
+		Detail: c.ImageName() + ": up to date"}
 }
 
 // Apply is never called: this provider is a BatchApplier. It satisfies the

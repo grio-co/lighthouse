@@ -21,6 +21,10 @@ type Engine struct {
 	// against a hypervisor without every provider having to implement dry-run
 	// for itself.
 	Apply bool
+	// Hold returns why no update may start now, or an empty string when one
+	// may. It is asked before every target, so that a long run doesn't go on
+	// past the end of an update window. Nil never holds anything.
+	Hold func() string
 	// Concurrency bounds simultaneous target checks within one provider. Zero
 	// means DefaultConcurrency.
 	//
@@ -216,6 +220,14 @@ func (e *Engine) applyBatch(ctx context.Context, p Provider, batch BatchApplier,
 	if len(outdated) == 0 {
 		return checked
 	}
+	if reason := e.held(); reason != "" {
+		for i := range checked {
+			if checked[i].Outcome == Outdated {
+				checked[i].Detail = notApplied(checked[i].Detail, reason)
+			}
+		}
+		return checked
+	}
 
 	applied := make(map[string]Result, len(outdated))
 	for _, r := range batch.ApplyAll(ctx, outdated) {
@@ -271,7 +283,9 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 	// business being changed. Batch providers are skipped here and handled
 	// once, afterwards, by applyBatch.
 	_, isBatch := p.(BatchApplier)
-	if e.Apply && res.Outcome == Outdated && !isBatch {
+	if reason := e.held(); e.Apply && res.Outcome == Outdated && !isBatch && reason != "" {
+		res.Detail = notApplied(res.Detail, reason)
+	} else if e.Apply && res.Outcome == Outdated && !isBatch {
 		applied := p.Apply(ctx, t)
 		applied.Provider, applied.Target = p.Name(), t
 		// Carry forward what the check learned, so a successful apply still
@@ -287,10 +301,7 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 		}
 		res = applied
 	} else if res.Outcome == Outdated && !e.Apply {
-		if res.Detail == "" {
-			res.Detail = "update available"
-		}
-		res.Detail += " (not applied: check-only run)"
+		res.Detail = notApplied(res.Detail, "check-only run")
 	}
 
 	res.Duration = now().Sub(start)
@@ -301,6 +312,21 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 		res.Outcome = UpToDate
 	}
 	return res
+}
+
+func (e *Engine) held() string {
+	if e.Hold == nil {
+		return ""
+	}
+	return e.Hold()
+}
+
+// notApplied adds to the detail of an update why it wasn't installed.
+func notApplied(detail, reason string) string {
+	if detail == "" {
+		detail = "update available"
+	}
+	return detail + " (not applied: " + reason + ")"
 }
 
 // filter applies the include and exclude patterns.

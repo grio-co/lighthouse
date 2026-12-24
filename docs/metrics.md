@@ -18,7 +18,7 @@ The names still start with `watchtower_`, so that existing dashboards keep worki
 | Name                            | Type    | Description                                                                 |
 | ------------------------------- | ------- | --------------------------------------------------------------------------- |
 | `watchtower_containers_scanned` | Gauge   | Number of containers scanned for changes by Lighthouse during the last scan |
-| `watchtower_containers_updated` | Gauge   | Number of containers updated by Lighthouse during the last scan             |
+| `watchtower_containers_updated` | Gauge   | Number of containers updated by Lighthouse during the last scan, including those it only found an update for |
 | `watchtower_containers_failed`  | Gauge   | Number of containers where update failed during the last scan               |
 | `watchtower_scans_total`        | Counter | Number of scans since Lighthouse started                                |
 | `watchtower_scans_skipped`      | Counter | Number of skipped scans since Lighthouse started                            |

@@ -44,17 +44,7 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 		stale, newestImage, err := client.IsContainerStale(targetContainer, params)
 		shouldUpdate := stale && !params.NoRestart && !targetContainer.IsMonitorOnly(params)
 		if err == nil && shouldUpdate {
-			// Check to make sure we have all the necessary information for recreating the container
-			err = targetContainer.VerifyConfiguration()
-			// If the image information is incomplete and trace logging is enabled, log it for further diagnosis
-			if err != nil && log.IsLevelEnabled(log.TraceLevel) {
-				imageInfo := targetContainer.ImageInfo()
-				log.Tracef("Image info: %#v", imageInfo)
-				log.Tracef("Container info: %#v", targetContainer.ContainerInfo())
-				if imageInfo != nil {
-					log.Tracef("Image config: %#v", imageInfo.Config)
-				}
-			}
+			err = verifyConfiguration(targetContainer)
 		}
 
 		newestImages[targetContainer.ID()] = newestImage
@@ -62,12 +52,8 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 			err = errRejectedImage
 		}
 
-		// A probe that fails already can't tell whether the update works, and
-		// every update would be rolled back.
-		if address := targetContainer.Probe(); err == nil && shouldUpdate && address != "" && !isStopped(targetContainer) {
-			if probeErr := client.ProbeContainer(targetContainer.ID(), address); probeErr != nil {
-				err = fmt.Errorf("its probe fails before the update, so the result could not be checked: %w", probeErr)
-			}
+		if err == nil && shouldUpdate {
+			err = checkProbeBefore(client, targetContainer)
 		}
 
 		if err != nil {
@@ -120,6 +106,36 @@ func Update(client container.Client, params types.UpdateParams) (types.Report, e
 		lifecycle.ExecutePostChecks(client, params)
 	}
 	return progress.Report(), nil
+}
+
+// verifyConfiguration makes sure we have all the necessary information for
+// recreating the container.
+func verifyConfiguration(c types.Container) error {
+	err := c.VerifyConfiguration()
+	// If the image information is incomplete and trace logging is enabled, log it for further diagnosis
+	if err != nil && log.IsLevelEnabled(log.TraceLevel) {
+		imageInfo := c.ImageInfo()
+		log.Tracef("Image info: %#v", imageInfo)
+		log.Tracef("Container info: %#v", c.ContainerInfo())
+		if imageInfo != nil {
+			log.Tracef("Image config: %#v", imageInfo.Config)
+		}
+	}
+	return err
+}
+
+// checkProbeBefore tries a container's probe before it is updated. One that
+// fails already can't tell whether the update works, and every update would be
+// rolled back.
+func checkProbeBefore(client container.Client, c types.Container) error {
+	address := c.Probe()
+	if address == "" || isStopped(c) {
+		return nil
+	}
+	if err := client.ProbeContainer(c.ID(), address); err != nil {
+		return fmt.Errorf("its probe fails before the update, so the result could not be checked: %w", err)
+	}
+	return nil
 }
 
 func performRollingRestart(containers []types.Container, client container.Client, params types.UpdateParams) map[types.ContainerID]error {

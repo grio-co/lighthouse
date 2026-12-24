@@ -26,6 +26,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/metrics"
 	"github.com/grio-co/lighthouse/v2/pkg/notifications"
 	t "github.com/grio-co/lighthouse/v2/pkg/types"
+	"github.com/grio-co/lighthouse/v2/pkg/window"
 	"github.com/robfig/cron"
 	log "github.com/sirupsen/logrus"
 
@@ -51,6 +52,7 @@ var (
 	healthTimeout     time.Duration
 	sessionStore      *store.Store
 	settingsStore     *config.Store
+	updateWindow      window.Windows
 )
 
 var rootCmd = NewRootCommand()
@@ -116,6 +118,12 @@ func PreRun(cmd *cobra.Command, _ []string) {
 	healthGated, _ = f.GetBool("health-gated")
 	healthTimeout, _ = f.GetDuration("health-timeout")
 
+	windowText, _ := f.GetString("update-window")
+	var windowErr error
+	if updateWindow, windowErr = window.Parse(windowText); windowErr != nil {
+		log.Fatal(windowErr)
+	}
+
 	if scope != "" {
 		log.Debugf(`Using scope %q`, scope)
 	}
@@ -146,7 +154,10 @@ func PreRun(cmd *cobra.Command, _ []string) {
 	})
 
 	notifier = notifications.NewNotifier(cmd)
-	notifier.AddLogHook()
+	if dry, _ := f.GetBool("dry-run"); !dry {
+		// A dry run is for whoever started it, so it notifies nobody.
+		notifier.AddLogHook()
+	}
 }
 
 // prepareSubcommand does for a subcommand what PreRun does for the root command
@@ -206,6 +217,13 @@ func Run(c *cobra.Command, names []string) {
 	})
 	if cfgErr != nil {
 		log.Fatalf("Failed to load config file %q: %v", configFile, cfgErr)
+	}
+
+	if dry, _ := c.PersistentFlags().GetBool("dry-run"); dry {
+		if err := dryRun(os.Stdout, client, currentUpdateParams(filter), updateWindow); err != nil {
+			logNotifyExit(err)
+		}
+		os.Exit(0)
 	}
 
 	if err := actions.CheckForSanity(client, filter, rollingRestart); err != nil {
@@ -382,6 +400,9 @@ func writeStartupMessage(c *cobra.Command, sched time.Time, filtering string) {
 	}
 
 	startupLog.Info(filtering)
+	if !updateWindow.Always() {
+		startupLog.Infof("Only installing updates during %q (now %s)", updateWindow, time.Now().Format("Mon 15:04 MST"))
+	}
 
 	if !sched.IsZero() {
 		until := formatDuration(time.Until(sched))
@@ -439,7 +460,9 @@ func runUpgradesOnSchedule(c *cobra.Command, filter t.Filter, filtering string, 
 		return err
 	}
 
-	writeStartupMessage(c, scheduler.Entries()[0].Schedule.Next(time.Now()), filtering)
+	schedule := scheduler.Entries()[0].Schedule
+	writeStartupMessage(c, schedule.Next(time.Now()), filtering)
+	warnIfNeverInWindow(updateWindow, schedule)
 
 	scheduler.Start()
 
@@ -455,10 +478,8 @@ func runUpgradesOnSchedule(c *cobra.Command, filter t.Filter, filtering string, 
 	return nil
 }
 
-// runUpdatesWithNotifications runs one check. It returns nil if there is no
-// result, because the containers couldn't be listed.
-func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metric {
-	notifier.StartNotification()
+// currentUpdateParams returns the settings for an update that starts now.
+func currentUpdateParams(filter t.Filter) t.UpdateParams {
 	// Behavior toggles come from the runtime settings store (web-console editable),
 	// falling back to the startup flag values if the store isn't initialized.
 	s := config.Settings{
@@ -474,7 +495,7 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 	if settingsStore != nil {
 		s = settingsStore.Get()
 	}
-	updateParams := t.UpdateParams{
+	return t.UpdateParams{
 		Filter:          filter,
 		Cleanup:         s.Cleanup,
 		NoRestart:       s.NoRestart,
@@ -487,7 +508,18 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 		HealthGated:     s.HealthGated,
 		HealthTimeout:   time.Duration(s.HealthTimeoutSeconds) * time.Second,
 	}
+}
+
+// runUpdatesWithNotifications runs one check. It returns nil if there is no
+// result, because the containers couldn't be listed.
+func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metric {
+	notifier.StartNotification()
+	updateParams := currentUpdateParams(filter)
 	start := time.Now()
+	if reason := updateWindow.Closed(start); reason != "" {
+		notifications.LocalLog.Infof("Only checking for updates: %s.", reason)
+		updateParams.Held = true
+	}
 	result, err := actions.Update(client, updateParams)
 	if err != nil {
 		log.Error(err)
@@ -500,12 +532,23 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 		return nil
 	}
 	metricResults := metrics.NewMetric(result)
+	// The metric counts updates that were only found as updated, to stay
+	// compatible with Watchtower. The log says what happened.
 	notifications.LocalLog.WithFields(log.Fields{
-		"Scanned": metricResults.Scanned,
-		"Updated": metricResults.Updated,
-		"Failed":  metricResults.Failed,
+		"Scanned":   metricResults.Scanned,
+		"Updated":   len(result.Updated()),
+		"Available": len(result.Stale()),
+		"Failed":    metricResults.Failed,
 	}).Info("Session done")
 	return metricResults
+}
+
+// warnIfNeverInWindow warns when the schedule and the update window don't meet,
+// because then nothing is ever updated.
+func warnIfNeverInWindow(w window.Windows, s cron.Schedule) {
+	if !w.Reaches(s, time.Now()) {
+		log.Warnf("No scheduled run starts inside the update window %q, so nothing will be updated. Change --schedule or --interval.", w)
+	}
 }
 
 // buildConfigInfo returns a redacted, read-only snapshot of the running
@@ -514,6 +557,7 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 func buildConfigInfo(filtering string) rest.ConfigInfo {
 	return rest.ConfigInfo{
 		Schedule:       scheduleSpec,
+		UpdateWindow:   updateWindow.String(),
 		Filtering:      filtering,
 		Cleanup:        cleanup,
 		NoRestart:      noRestart,

@@ -318,6 +318,65 @@ Environment Variable: LIGHTHOUSE_RUN_ONCE
              Default: false
 ```
 
+## Dry run
+Show what an update would do now, for every container Lighthouse watches, and exit. Nothing is changed or
+downloaded, no lifecycle hooks run and no notifications are sent. It uses all your other settings, so add
+`--dry-run` to the command you normally run.
+
+```text
+            Argument: --dry-run
+Environment Variable: LIGHTHOUSE_DRY_RUN
+                Type: Boolean
+             Default: false
+```
+
+```text
+CONTAINER  IMAGE            ACTION      DETAIL
+db         postgres:16      update      rolls back if it isn't healthy
+web        example/web      restart     linked to db, which is updated
+proxy      traefik:v3       up to date
+
+3 checked, 1 to update, 1 to restart
+Dry run: nothing was changed or downloaded.
+```
+
+`unknown` means that the registry didn't tell which version is the newest, so only downloading the image
+would show whether there is an update. With Podman this happens for registries without TLS.
+
+A container that Lighthouse rolled back earlier is listed as `update` until there is a newer image,
+because only the running Lighthouse remembers that.
+
+For the [agent](fleet-updates.md), `--dry-run` overrides `--apply`, `--schedule` and `--interval`.
+`lighthouse proxmox` has its own `--dry-run`, which is on by default.
+
+## Update window
+Only install updates at these times. At other times, Lighthouse still checks and notifies you, as with
+[`--monitor-only`](#without_updating_containers), whatever the labels of a container say.
+
+```text
+            Argument: --update-window
+Environment Variable: LIGHTHOUSE_UPDATE_WINDOW
+                Type: String
+             Default: - (always)
+```
+
+| Example | Updates are installed |
+|---|---|
+| `02:00-06:00` | Every night |
+| `Sat,Sun 02:00-06:00` | At the weekend |
+| `Fri 22:00-04:00` | From Friday evening until Saturday 4:00 |
+| `Mon-Fri 03:00-05:00; Sat 01:00-08:00` | At either of these times |
+
+- The times are in the [time zone](#time_zone) of Lighthouse, which is UTC unless you set `TZ`.
+- **A window doesn't start a run.** Updates are installed by the first scheduled run inside it, so make
+  sure there is one. `LIGHTHOUSE_SCHEDULE="0 0 * * * *"` checks every hour. Lighthouse warns at startup if
+  no run will ever start inside the window.
+- It also applies to `--run-once`, the HTTP API, the web console, `lighthouse agent --apply` and
+  `lighthouse proxmox --dry-run=false`.
+- An update that has started is finished, even if the window ends. The agent looks at the window again
+  before each guest and host, but all containers on a Docker host are updated in one go.
+- Repairing an [interrupted update](#interrupted_updates) doesn't wait for the window.
+
 ## HTTP API Mode
 Runs Lighthouse in HTTP API mode, only allowing image updates to be triggered by an HTTP request. 
 For details see [HTTP API](http-api-mode.md).
