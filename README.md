@@ -33,12 +33,12 @@ interface and rollback. Both are good choices. Lighthouse is for people who also
 
 ## Quick start
 
-See what would be updated, without changing a container:
+See what would be updated, without changing or downloading anything:
 
 ```bash
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  ghcr.io/grio-co/lighthouse --run-once --monitor-only
+  ghcr.io/grio-co/lighthouse --dry-run
 ```
 
 Update every night at 4:00, and go back if a new version doesn't work:

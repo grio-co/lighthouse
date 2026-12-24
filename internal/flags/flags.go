@@ -119,6 +119,16 @@ func RegisterSystemFlags(rootCmd *cobra.Command) {
 		envBool("WATCHTOWER_RUN_ONCE"),
 		"Run once now and exit")
 
+	flags.Bool(
+		"dry-run",
+		envBool("WATCHTOWER_DRY_RUN"),
+		"Show what an update would do now and exit, without changing or downloading anything")
+
+	flags.String(
+		"update-window",
+		envString("WATCHTOWER_UPDATE_WINDOW"),
+		`Only install updates at these times, such as "Sat,Sun 02:00-06:00"; at other times, only check`)
+
 	flags.BoolP(
 		"include-restarting",
 		"",

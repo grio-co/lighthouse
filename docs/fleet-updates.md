@@ -30,6 +30,15 @@ The one exception is that a check refreshes the package index, which is a
 write. Without it, a check reports against a stale index and is not worth
 having. Nothing installed changes.
 
+To allow updates only at certain times, use an [update window](arguments.md#update_window):
+
+```bash
+lighthouse agent --node pve1 --apply --schedule "0 0 * * * *" --update-window "Sat 02:00-06:00"
+```
+
+It checks every hour, and installs on Saturday night. The window is looked at again before each guest, so a
+long run doesn't go on into the morning.
+
 ## Providers
 
 | Provider | Updates | Requires |

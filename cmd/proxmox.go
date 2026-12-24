@@ -16,6 +16,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
 	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/window"
 )
 
 var proxmoxCommand = NewProxmoxCommand()
@@ -106,6 +107,14 @@ func runProxmox(cmd *cobra.Command, _ []string) error {
 	storage, _ := f.GetString("storage")
 	tmplDir, _ := f.GetString("template-dir")
 	dryRun, _ := f.GetBool("dry-run")
+	windowText, _ := f.GetString("update-window")
+	windows, err := window.Parse(windowText)
+	if err != nil {
+		return err
+	}
+	if reason := windows.Closed(time.Now()); reason != "" && !dryRun {
+		return fmt.Errorf("not updating anything: %s", reason)
+	}
 
 	goos, goarch := nodePlatform(ctx, client)
 	u := &proxmox.Updater{
