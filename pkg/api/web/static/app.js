@@ -9,6 +9,12 @@ const lh = {
   async post(url) {
     return fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'X-CSRF-Token': lh.csrf() } });
   },
+  // A plain form can't send the CSRF header, so signing out goes through here.
+  logout(e) {
+    e.preventDefault();
+    lh.post('/logout').finally(() => { window.location.href = '/login'; });
+    return false;
+  },
   async saveSettings(e) {
     e.preventDefault();
     const f = document.getElementById('settings-form');
