@@ -48,7 +48,7 @@ This table describes v2.0.0. A row goes in the release notes only once an end-to
 
 - Lighthouse descends from [containrrr/watchtower](https://github.com/containrrr/watchtower). Its flags, `WATCHTOWER_*` variables and `com.centurylinklabs.watchtower.*` labels keep working, and we credit the original authors everywhere.
 - **If you only run Docker, use the fedor fork or WUD.** We say so in the README. We never pitch "Watchtower is dead".
-- WUD and Tugtainer got container rollback first, and we credit them.
+- WUD and Tugtainer have container rollback too, and we say so.
 - We offer our container rollback to the fedor fork after v2.0.0.
 
 ## What Lighthouse will not do
