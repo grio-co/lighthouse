@@ -1,3 +1,5 @@
+# Lifecycle hooks
+
 ## Executing commands before and after updating
 
 !!! note 
@@ -8,7 +10,7 @@
 > the update is executed without running any lifecycle hooks.
 
 It is possible to execute _pre/post\-check_ and _pre/post\-update_ commands
-**inside** every container updated by watchtower.
+**inside** every container updated by Lighthouse.
 
 -   The _pre-check_ command is executed for each container prior to every update cycle.
 -   The _pre-update_ command is executed before stopping the container when an update is about to start.
@@ -17,7 +19,7 @@ It is possible to execute _pre/post\-check_ and _pre/post\-update_ commands
 
 This feature is disabled by default. To enable it, you need to set the option
 `--enable-lifecycle-hooks` on the command line, or set the environment variable
-`WATCHTOWER_LIFECYCLE_HOOKS` to `true`.
+`LIGHTHOUSE_LIFECYCLE_HOOKS` to `true`.
 
 ### Specifying update commands
 
@@ -25,46 +27,47 @@ The commands are specified using docker container labels, the following are curr
 
 | Type        | Docker Container Label                                 |
 | ----------- | ------------------------------------------------------ | 
-| Pre Check   | `com.centurylinklabs.watchtower.lifecycle.pre-check`   |
-| Pre Update  | `com.centurylinklabs.watchtower.lifecycle.pre-update`  | 
-| Post Update | `com.centurylinklabs.watchtower.lifecycle.post-update` |
-| Post Check  | `com.centurylinklabs.watchtower.lifecycle.post-check`  |
+| Pre Check   | `lighthouse.lifecycle.pre-check`   |
+| Pre Update  | `lighthouse.lifecycle.pre-update`  | 
+| Post Update | `lighthouse.lifecycle.post-update` |
+| Post Check  | `lighthouse.lifecycle.post-check`  |
 
 These labels can be declared as instructions in a Dockerfile (with some example .sh files) or be specified as part of
 the `docker run` command line:
 
 === "Dockerfile"
     ```docker 
-    LABEL com.centurylinklabs.watchtower.lifecycle.pre-check="/sync.sh"
-    LABEL com.centurylinklabs.watchtower.lifecycle.pre-update="/dump-data.sh"
-    LABEL com.centurylinklabs.watchtower.lifecycle.post-update="/restore-data.sh"
-    LABEL com.centurylinklabs.watchtower.lifecycle.post-check="/send-heartbeat.sh"
+    LABEL lighthouse.lifecycle.pre-check="/sync.sh"
+    LABEL lighthouse.lifecycle.pre-update="/dump-data.sh"
+    LABEL lighthouse.lifecycle.post-update="/restore-data.sh"
+    LABEL lighthouse.lifecycle.post-check="/send-heartbeat.sh"
     ```
 
 === "docker run"
     ```bash 
     docker run -d \
-    --label=com.centurylinklabs.watchtower.lifecycle.pre-check="/sync.sh" \
-    --label=com.centurylinklabs.watchtower.lifecycle.pre-update="/dump-data.sh" \
-    --label=com.centurylinklabs.watchtower.lifecycle.post-update="/restore-data.sh" \
-    someimage --label=com.centurylinklabs.watchtower.lifecycle.post-check="/send-heartbeat.sh" \
+    --label=lighthouse.lifecycle.pre-check="/sync.sh" \
+    --label=lighthouse.lifecycle.pre-update="/dump-data.sh" \
+    --label=lighthouse.lifecycle.post-update="/restore-data.sh" \
+    --label=lighthouse.lifecycle.post-check="/send-heartbeat.sh" \
+    someimage
     ```
 
 ### Timeouts
 The timeout for all lifecycle commands is 60 seconds. After that, a timeout will
-occur, forcing Watchtower to continue the update loop.
+occur, forcing Lighthouse to continue the update loop.
 
 #### Pre- or Post-update timeouts
 
 For the `pre-update` or `post-update` lifecycle command, it is possible to override this timeout to
 allow the script to finish before forcefully killing it. This is done by adding the
-label `com.centurylinklabs.watchtower.lifecycle.pre-update-timeout` or post-update-timeout respectively followed by
+label `lighthouse.lifecycle.pre-update-timeout` or post-update-timeout respectively followed by
 the timeout expressed in minutes.
 
 If the label value is explicitly set to `0`, the timeout will be disabled.  
 
 ### Execution failure
 
-The failure of a command to execute, identified by an exit code different than
-0 or 75 (EX_TEMPFAIL), will not prevent watchtower from updating the container. Only an error
-log statement containing the exit code will be reported.
+If the `pre-update` command fails, the container is not updated, and the update is tried again at the next
+check. Exit code 75 (`EX_TEMPFAIL`) does the same without an error in the log, so use it to postpone an
+update. If one of the other commands fails, the error is logged and the update continues.
