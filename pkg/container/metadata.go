@@ -79,10 +79,11 @@ func (c Container) Probe() string {
 
 // ContainsWatchtowerLabel takes a map of labels and values and tells
 // the consumer whether it contains a valid lighthouse (or legacy watchtower)
-// instance label
+// instance label. If both are set, the lighthouse one decides: that way
+// lighthouse=false works for an image that wrongly claims to be an updater.
 func ContainsWatchtowerLabel(labels map[string]string) bool {
-	if val, ok := labels[lighthouseLabel]; ok && val == "true" {
-		return true
+	if val, ok := labels[lighthouseLabel]; ok {
+		return val == "true"
 	}
 	val, ok := labels[watchtowerLabel]
 	return ok && val == "true"
