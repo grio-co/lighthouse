@@ -3,9 +3,11 @@ package pkgprov
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
 	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
+	"github.com/grio-co/lighthouse/v2/pkg/probe"
 	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
 
@@ -28,6 +30,13 @@ type Host struct {
 	Node string
 	// Label overrides the target name. Empty derives one from the runner.
 	Label string
+	// Probes are checks to run after an upgrade, by host name.
+	Probes probe.Set
+	// ProbeTimeout is how long the host has to become healthy afterwards.
+	ProbeTimeout time.Duration
+
+	// settle and interval are shortened in tests.
+	settle, interval time.Duration
 }
 
 // NewHost builds the host package provider. The runner decides which machine
@@ -77,8 +86,30 @@ func (h *Host) Check(ctx context.Context, t update.Target) update.Result {
 	return h.annotate(h.core.check(ctx, t))
 }
 
+// Apply upgrades the host and checks it afterwards. Nothing is undone when that
+// check fails: a host has no snapshot to return to, and downgrading packages
+// unattended can break it further. It is reported, and left to a human.
 func (h *Host) Apply(ctx context.Context, t update.Target) update.Result {
-	return h.annotate(h.core.apply(ctx, t))
+	health := &probe.Health{
+		Runner:   h.runner,
+		Probes:   h.Probes.For(t.Name, t.ID),
+		Timeout:  h.ProbeTimeout,
+		Settle:   h.settle,
+		Interval: h.interval,
+	}
+	if err := health.Before(ctx); err != nil {
+		return update.Result{Target: t, Outcome: update.Failed, Err: err,
+			Detail: "not updated, as it was unhealthy already: " + err.Error()}
+	}
+	res := h.core.apply(ctx, t)
+	if res.Outcome != update.Updated {
+		return h.annotate(res)
+	}
+	if err := health.After(ctx); err != nil {
+		res.Outcome, res.Err = update.Failed, err
+		res.Detail += "; UNHEALTHY after the update, and hosts are not rolled back: " + err.Error()
+	}
+	return h.annotate(res)
 }
 
 // annotate adds the hypervisor-specific warnings that make the difference
@@ -90,7 +121,7 @@ func (h *Host) annotate(r update.Result) update.Result {
 		// A kernel upgrade always implies a reboot, whether or not the distro
 		// wrote its marker file yet. Leaving this Unknown would let a run that
 		// just installed a new kernel report nothing about restarting.
-		if r.Outcome == update.Updated && r.Reboot == pkgmgr.Unknown {
+		if r.Outcome != update.Outdated && r.Reboot == pkgmgr.Unknown {
 			r.Reboot = pkgmgr.Yes
 		}
 	}

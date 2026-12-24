@@ -2,6 +2,7 @@ package pkgprov
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
@@ -29,6 +30,8 @@ type Guests struct {
 	// and starting one to patch it is a decision an operator makes, not a
 	// side effect of a scheduled check.
 	IncludeStopped bool
+	// Gate makes updates reversible. NewGuests sets one that takes snapshots.
+	Gate *proxmox.Gate
 }
 
 // NewGuests builds the LXC guest package provider.
@@ -37,7 +40,7 @@ func NewGuests(client *proxmox.Client, opts Options) (*Guests, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &Guests{client: client}
+	g := &Guests{client: client, Gate: &proxmox.Gate{Client: client}}
 	g.core = core{opts: opts, forced: forced, runnerA: func(t update.Target) execx.Runner {
 		vmid, err := strconv.Atoi(t.Label("vmid"))
 		if err != nil {
@@ -102,6 +105,27 @@ func (g *Guests) Check(ctx context.Context, t update.Target) update.Result {
 	return g.core.check(ctx, t)
 }
 
+// Apply upgrades a guest, and undoes that if the guest doesn't work afterwards.
 func (g *Guests) Apply(ctx context.Context, t update.Target) update.Result {
-	return g.core.apply(ctx, t)
+	vmid, err := strconv.Atoi(t.Label("vmid"))
+	if err != nil {
+		return update.Result{Target: t, Outcome: update.Failed, Err: err,
+			Detail: "no VMID: " + err.Error()}
+	}
+
+	var res update.Result
+	note, err := g.Gate.Run(ctx, vmid, t.Name, func(ctx context.Context) error {
+		res = g.core.apply(ctx, t)
+		return res.Err
+	})
+	if err != nil {
+		res = update.Result{Target: t, Outcome: update.Failed, Err: err, Detail: err.Error()}
+		if errors.Is(err, proxmox.ErrRolledBack) {
+			res.Outcome = update.RolledBack
+		}
+	}
+	if note != "" {
+		res.Detail += "; " + note
+	}
+	return res
 }

@@ -1,6 +1,10 @@
 package session
 
-import wt "github.com/grio-co/lighthouse/v2/pkg/types"
+import (
+	"errors"
+
+	wt "github.com/grio-co/lighthouse/v2/pkg/types"
+)
 
 // State indicates what the current state is of the container
 type State int
@@ -59,6 +63,11 @@ func (u *ContainerStatus) Error() string {
 		return ""
 	}
 	return u.error.Error()
+}
+
+// RolledBack reports whether the update failed and was undone
+func (u *ContainerStatus) RolledBack() bool {
+	return errors.Is(u.error, wt.ErrRolledBack)
 }
 
 // State returns the current State that the container is in

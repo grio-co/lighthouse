@@ -22,7 +22,7 @@
 | | Update | If the update breaks it |
 |---|---|---|
 | Docker and Podman containers | A newer image | **Goes back to the old version by itself**, and tells you |
-| Proxmox LXC guests | Packages, after you turn it on | Tells you. Snapshots with automatic rollback are [being tested](https://github.com/grio-co/lighthouse/pull/18) |
+| Proxmox LXC guests | Packages, after you turn it on | **Goes back to a snapshot by itself**, and tells you |
 | Proxmox nodes and Linux hosts | Packages, after you turn it on | Tells you. Never reboots, never downgrades |
 
 Whether a container works is decided by its healthcheck, or by an HTTP or TCP address you choose.

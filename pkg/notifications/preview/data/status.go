@@ -1,6 +1,10 @@
 package data
 
-import wt "github.com/grio-co/lighthouse/v2/pkg/types"
+import (
+	"errors"
+
+	wt "github.com/grio-co/lighthouse/v2/pkg/types"
+)
 
 type containerStatus struct {
 	containerID   wt.ContainerID
@@ -41,4 +45,9 @@ func (u *containerStatus) Error() string {
 
 func (u *containerStatus) State() string {
 	return string(u.state)
+}
+
+// RolledBack reports whether the update failed and was undone
+func (u *containerStatus) RolledBack() bool {
+	return errors.Is(u.error, wt.ErrRolledBack)
 }

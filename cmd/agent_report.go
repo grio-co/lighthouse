@@ -34,15 +34,32 @@ func printAgentReport(rep update.Report, applied bool) {
 		}
 	}
 
+	// The table cuts these off, often just before the reason or the advice.
+	header := false
+	for _, r := range rep.Results {
+		if r.Outcome != update.Failed && r.Outcome != update.RolledBack {
+			continue
+		}
+		if !header {
+			fmt.Println("\nFailed or rolled back:")
+			header = true
+		}
+		fmt.Printf("  - %s: %s\n", targetLabel(r), strings.ReplaceAll(strings.TrimSpace(r.Detail), "\n", "\n    "))
+	}
+
 	// A pending reboot is the one outcome a scheduled run cannot resolve by
 	// itself, so it is stated separately rather than left in a DETAIL column
 	// forty rows up.
 	if pending := rep.RebootPending(); len(pending) > 0 {
 		fmt.Println("\nReboot required (not performed):")
+		host := false
 		for _, r := range pending {
 			fmt.Printf("  - %s\n", targetLabel(r))
+			host = host || r.Target.Runtime == "host"
 		}
-		fmt.Println("  On a Proxmox node this takes every guest down; migrate or stop them first.")
+		if host {
+			fmt.Println("  On a Proxmox node this takes every guest down; migrate or stop them first.")
+		}
 	}
 
 	if !applied {
@@ -70,8 +87,8 @@ func targetLabel(r update.Result) string {
 	return r.Target.ID
 }
 
-// oneLine keeps a multi-line error from breaking the table. The full text is
-// still available in the structured log.
+// oneLine keeps a multi-line error from breaking the table. Failures are printed
+// in full below it.
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.Join(strings.Fields(s), " ")

@@ -16,6 +16,10 @@ EnvironmentFile=/etc/lighthouse/agent.env
 ExecStart=/usr/local/bin/lighthouse agent $LIGHTHOUSE_ARGS
 Restart=on-failure
 RestartSec=30s
+# Stopping in the middle of an update rolls the guest back first, which can take
+# minutes. Only the agent itself gets the signal, not the commands it runs.
+KillMode=mixed
+TimeoutStopSec=15min
 
 # No sandboxing here, on purpose. Package managers inherit whatever this unit is
 # denied, and an upgrade that is stopped halfway is worse than no sandbox:

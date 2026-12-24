@@ -19,6 +19,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/filters"
 	"github.com/grio-co/lighthouse/v2/pkg/hostenv"
 	"github.com/grio-co/lighthouse/v2/pkg/notifications"
+	"github.com/grio-co/lighthouse/v2/pkg/probe"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/dockerimg"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/ociguest"
 	"github.com/grio-co/lighthouse/v2/pkg/providers/pkgprov"
@@ -81,6 +82,11 @@ human to schedule, because on a hypervisor that means every guest going down.`,
 	f.Duration("apply-timeout", execx.DefaultApplyTimeout,
 		"per-command timeout for installs and upgrades, which take far longer than checks")
 
+	f.Bool("guest-snapshots", true,
+		"take a snapshot of a guest before updating it, and roll back if the update breaks it")
+	f.StringArray("probe", nil,
+		"check that must pass after an update, as TARGET=URL with http://, https:// or tcp:// (repeatable)")
+	f.Duration("probe-timeout", probe.DefaultTimeout, "how long a guest or host has to become healthy after an update")
 	f.Bool("host-packages", false, "keep the host itself updated even without --node")
 	f.String("package-manager", "", "force a package manager instead of detecting one")
 	f.Bool("include-stopped-guests", false, "also try stopped LXC guests (they cannot be entered)")
@@ -178,6 +184,13 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 	applyTimeout, _ := f.GetDuration("apply-timeout")
 	opts := pkgprov.Options{Manager: manager, ApplyTimeout: applyTimeout}
 
+	probeSpecs, _ := f.GetStringArray("probe")
+	probes, err := probe.ParseSet(probeSpecs)
+	if err != nil {
+		return nil, err
+	}
+	probeTimeout, _ := f.GetDuration("probe-timeout")
+
 	// Docker: enabled whenever a daemon is reachable, which is the normal case
 	// for a container with the socket bind-mounted.
 	//
@@ -223,6 +236,10 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 			return nil, err
 		}
 		guests.IncludeStopped = includeStoppedGuests
+		if guests.Gate, err = guestGate(cmd, client); err != nil {
+			return nil, err
+		}
+		guests.Gate.Timeout = applyTimeout
 		reg.Add(guests)
 
 		// The node's own packages, over the same transport as everything else.
@@ -230,6 +247,7 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 		if err != nil {
 			return nil, err
 		}
+		host.Probes, host.ProbeTimeout = probes, probeTimeout
 		reg.Add(host)
 		return reg, nil
 	}
@@ -245,6 +263,7 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 			return nil, err
 		}
 		host.Label = label
+		host.Probes, host.ProbeTimeout = probes, probeTimeout
 		reg.Add(host)
 	}
 	return reg, nil
@@ -301,8 +320,9 @@ func runOnceAndReport(ctx context.Context, e *update.Engine, n *agentNotifier) e
 	// A target that failed its check is a real failure and should be visible
 	// to whatever ran this -- a systemd timer, a CI job, a cron mail.
 	for _, r := range rep.Results {
-		if r.Outcome == update.Failed {
-			return fmt.Errorf("%d target(s) failed", len(rep.Actionable()))
+		if r.Outcome == update.Failed || r.Outcome == update.RolledBack {
+			c := rep.Counts()
+			return fmt.Errorf("%d target(s) failed, %d rolled back", c[update.Failed], c[update.RolledBack])
 		}
 	}
 	if len(rep.Errors) > 0 {

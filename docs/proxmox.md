@@ -4,9 +4,12 @@
 Proxmox node and on other Linux hosts. **It only reports until you add `--apply`**, and it never reboots
 anything.
 
-!!! warning "No automatic rollback for guests yet"
-    Containers are rolled back when an update breaks them. Package updates inside guests and on hosts
-    are not, in this version. Make a snapshot or backup before using `--apply`.
+**Before it updates a guest, it takes a snapshot.** If the update fails or breaks something, the guest goes
+back to that snapshot. The node itself is never rolled back.
+[What counts as broken, and the limits](fleet-updates.md#rollback).
+
+!!! warning "A snapshot is not a backup"
+    Keep making backups. A rollback also undoes everything else the guest wrote during the update.
 
     QEMU virtual machines are not updated. Run Lighthouse inside the VM instead.
 
@@ -101,6 +104,8 @@ services:
   lighthouse:
     image: ghcr.io/grio-co/lighthouse:latest-agent
     restart: unless-stopped
+    # Enough to finish or undo an update when it is stopped.
+    stop_grace_period: 15m
     environment:
       TZ: Europe/Amsterdam
     volumes:

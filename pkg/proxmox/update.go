@@ -90,6 +90,9 @@ type Updater struct {
 	// defaults to this; it is destructive and unattended rebuilds of a stateful
 	// guest are rarely what someone wants the first time.
 	DryRun bool
+	// Gate makes package upgrades reversible. Nil means one that takes
+	// snapshots.
+	Gate *Gate
 }
 
 // Check inspects every guest and returns one Result per guest acted on.
@@ -221,11 +224,25 @@ func (u *Updater) checkPackages(ctx context.Context, g Guest) Result {
 		r.Action = fmt.Sprintf("%s: would upgrade %d package(s): %s",
 			st.Manager, st.Count(), st.Summary(6))
 	default:
-		if err := backend.Upgrade(ctx, inside); err != nil {
+		gate := u.Gate
+		if gate == nil {
+			gate = &Gate{Client: u.Client}
+		}
+		note, err := gate.Run(ctx, g.VMID, g.Name, func(ctx context.Context) error {
+			// An upgrade takes far longer than the checks around it.
+			return backend.Upgrade(execx.WithTimeout(ctx, execx.DefaultApplyTimeout), inside)
+		})
+		if err != nil {
 			r.Err = fmt.Errorf("upgrading: %w", err)
+			if note != "" {
+				r.Err = fmt.Errorf("%w; %s", r.Err, note)
+			}
 			return r
 		}
 		r.Action = fmt.Sprintf("%s: upgraded %d package(s)", st.Manager, st.Count())
+		if note != "" {
+			r.Action += "; " + note
+		}
 		if st.Reboot == pkgmgr.Yes {
 			r.Action += "; reboot required"
 		}

@@ -60,6 +60,7 @@ func aptHost(t *testing.T, replies map[string]string) (*Host, *fake) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.ProbeTimeout, h.settle, h.interval = 20*time.Millisecond, 5*time.Millisecond, time.Millisecond
 	return h, f
 }
 
@@ -280,6 +281,7 @@ func TestApplyTimeoutCoversOnlyTheUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			h.ProbeTimeout, h.settle, h.interval = 20*time.Millisecond, 5*time.Millisecond, time.Millisecond
 			h.Apply(context.Background(), hostTarget())
 
 			upgrades := 0
