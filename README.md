@@ -27,6 +27,10 @@
 
 Whether a container works is decided by its healthcheck, or by an HTTP or TCP address you choose.
 
+![A terminal: version 2 of a container starts but doesn't answer. After ten seconds Lighthouse starts version 1 again.](docs/images/rollback.gif)
+
+*Version 2 starts, but nothing answers. Ten seconds later, version 1 is back.*
+
 **Only running Docker?** [nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower) is the
 actively maintained Watchtower, and [What's Up Docker](https://github.com/getwud/wud) has a full web
 interface and rollback. Both are good choices. Lighthouse is for people who also run Proxmox.

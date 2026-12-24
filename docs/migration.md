@@ -64,10 +64,11 @@ command line flag, an unknown setting stops Lighthouse from starting.
 | `WATCHTOWER_UPDATE_ON_START` | No equivalent. Run once with `--run-once`. |
 | `WATCHTOWER_SKIP_IMAGE_NAMES`, `WATCHTOWER_MONITOR_IMAGE_NAMES` | Labels, see [container selection](container-selection.md) |
 | `WATCHTOWER_USE_COMPOSE_DEPENDS_ON` | The label `lighthouse.depends-on` |
+| `WATCHTOWER_IMAGE_SIGNATURE_POLICY` | No equivalent. Lighthouse doesn't check signatures of the images it updates. |
 | `WATCHTOWER_GIT_*`, changelogs, disk space checks, the extra `/v1` endpoints | No equivalent |
 
 **If you rely on one of these, stay with the fedor fork.** It is well maintained. Compared with version
-1.25.0 in December 2026.
+1.26.0 in December 2026.
 
 ## What you can turn on now
 

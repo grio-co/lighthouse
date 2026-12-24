@@ -30,7 +30,7 @@ This table describes v2.0.0. A row goes in the release notes only once an end-to
 
 | Tool | What it does well | Rollback | Proxmox guests / host |
 |---|---|---|---|
-| [nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower) (4.9K★, 21.5M pulls, Apache-2.0) | The maintained Watchtower: weekly releases, Podman, 5 architectures, signed images | none | no |
+| [nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower) (4.9K★, 21.5M pulls, Apache-2.0) | The maintained Watchtower: weekly releases, Podman, 5 architectures, signed images, checks signatures of the images it updates (since 1.26.0) | if the new container can't be created or started. Not if it starts and is unhealthy (checked 2026-12-24) | no |
 | [What's Up Docker](https://github.com/getwud/wud) (4.3K★, MIT) | Container update UI and triggers | containers, since 9.3.0 | no |
 | [Tugtainer](https://github.com/Quenary/tugtainer) (1.6K★, MIT) | Multi-host container updates | containers | no |
 | [Diun](https://github.com/crazy-max/diun), [Cup](https://github.com/sergi0g/cup) | Update notifications | n/a (notify only) | no |
