@@ -10,6 +10,9 @@ There are two ways to generate this configuration file:
 *   The configuration file can be created manually.
 *   Call `docker login <REGISTRY_NAME>` and share the resulting configuration file.
 
+For a single registry you can use environment variables instead: `REPO_USER`, `REPO_PASS` and `REPO_HOST`,
+such as `ghcr.io`. Without `REPO_HOST` they are for Docker Hub. They are not sent to any other registry.
+
 ### Create the configuration file manually
 Create a new configuration file with the following syntax and a base64 encoded username and
 password `auth` string:

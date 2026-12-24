@@ -40,7 +40,11 @@ To go back, put the old image name back.
 
 ## From containrrr/watchtower
 
-Every setting and label of the last release, 1.7.1, still works.
+Every setting and label of the last release, 1.7.1, still works, with one difference:
+
+!!! warning "Set `REPO_HOST` if you use `REPO_USER` and `REPO_PASS` for a registry other than Docker Hub"
+    Watchtower sends these credentials to every registry it checks. Lighthouse only sends them to one:
+    Docker Hub, or the registry in `REPO_HOST`, such as `REPO_HOST=ghcr.io`.
 
 | Watchtower | Lighthouse | |
 |---|---|---|

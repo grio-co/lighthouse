@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +18,7 @@ import (
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
 	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/auth"
+	"github.com/grio-co/lighthouse/v2/pkg/registry/helpers"
 )
 
 var proxmoxCommand = NewProxmoxCommand()
@@ -62,7 +65,7 @@ template filename drops the registry and namespace.`,
 	f.String("ssh-host", "", "run node commands over ssh (e.g. root@10.0.0.1); empty runs them locally")
 	f.String("ssh-key", "", "ssh key file; empty uses your ssh config and agent")
 	f.Bool("dry-run", true, "report what would change without changing it")
-	f.String("registry-auth", "", "base64 registry credentials for private images")
+	f.String("registry-auth", "", "credentials for private images, as REGISTRY=BASE64 with the base64 of user:password")
 	f.Duration("timeout", proxmox.DefaultTimeout, "per-command timeout")
 	f.Int("tag-guest", 0, "tag this VMID as OCI-managed and exit (use with --image)")
 	f.String("image", "", "OCI reference to record, with --tag-guest")
@@ -102,7 +105,11 @@ func runProxmox(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("--mode selects nothing; pass oci, recreate and/or packages")
 	}
 
-	regAuth, _ := f.GetString("registry-auth")
+	regAuthText, _ := f.GetString("registry-auth")
+	regAuth, err := parseRegistryAuth(regAuthText)
+	if err != nil {
+		return err
+	}
 	storage, _ := f.GetString("storage")
 	tmplDir, _ := f.GetString("template-dir")
 	dryRun, _ := f.GetBool("dry-run")
@@ -225,10 +232,38 @@ func report(results []proxmox.Result, dryRun bool) error {
 	return nil
 }
 
+// registryAuth holds credentials for one registry. The images to look up come
+// from guest tags, so without a host, whoever may tag a guest could have the
+// credentials sent to a registry of their own.
+type registryAuth struct{ host, basic string }
+
+func parseRegistryAuth(s string) (registryAuth, error) {
+	if s == "" {
+		return registryAuth{}, nil
+	}
+	host, basic, _ := strings.Cut(s, "=")
+	if raw, err := base64.StdEncoding.DecodeString(basic); err != nil || !strings.Contains(string(raw), ":") {
+		return registryAuth{}, errors.New(
+			"--registry-auth must be REGISTRY=CREDENTIALS, with the base64 of user:password")
+	}
+	host = strings.ToLower(host)
+	if host == helpers.DefaultRegistryDomain {
+		host = helpers.DefaultRegistryHost
+	}
+	return registryAuth{host: host, basic: basic}, nil
+}
+
+func (a registryAuth) forHost(host string) string {
+	if a.host == "" || !strings.EqualFold(host, a.host) {
+		return ""
+	}
+	return a.basic
+}
+
 // registryResolver resolves a bare image reference to the manifest digest for
 // one platform, reusing the auth code the Docker path uses.
 type registryResolver struct {
-	auth   string
+	auth   registryAuth
 	goos   string
 	goarch string
 }
@@ -257,7 +292,7 @@ func (r registryResolver) Digest(_ context.Context, reference string) (string, e
 	challenge := cres.Header.Get("WWW-Authenticate")
 	cres.Body.Close()
 
-	token, err := auth.GetBearerHeader(challenge, named, r.auth)
+	token, err := auth.GetBearerHeader(challenge, named, r.auth.forHost(challengeURL.Host))
 	if err != nil {
 		return "", err
 	}

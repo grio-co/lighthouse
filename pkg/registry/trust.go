@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
+	"sync"
 
 	cliconfig "github.com/docker/cli/cli/config"
 	"github.com/docker/cli/cli/config/configfile"
@@ -18,11 +20,36 @@ import (
 // loaded from environment variables or docker config
 // as available in that order
 func EncodedAuth(ref string) (string, error) {
-	auth, err := EncodedEnvAuth()
-	if err != nil {
-		auth, err = EncodedConfigAuth(ref)
+	if auth, err := EncodedEnvAuth(); err == nil {
+		server, err := helpers.GetRegistryAddress(ref)
+		if err != nil {
+			return "", err
+		}
+		if server == envAuthRegistry() {
+			return auth, nil
+		}
+		if _, told := otherRegistries.LoadOrStore(server, true); !told {
+			log.Infof("Not sending REPO_USER and REPO_PASS to %s, because they are for %s. "+
+				"Set REPO_HOST=%s if they belong there, or use a config.json for several registries.",
+				server, envAuthRegistry(), server)
+		}
 	}
-	return auth, err
+	return EncodedConfigAuth(ref)
+}
+
+// otherRegistries are those that were already logged as not getting the
+// credentials from the environment.
+var otherRegistries sync.Map
+
+// envAuthRegistry returns the only registry that REPO_USER and REPO_PASS are
+// sent to: REPO_HOST, or else Docker Hub. Any other registry could keep them.
+func envAuthRegistry() string {
+	host := strings.ToLower(strings.TrimSpace(os.Getenv("REPO_HOST")))
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "https://"), "/")
+	if host == "" || host == helpers.DefaultRegistryDomain {
+		return helpers.DefaultRegistryHost
+	}
+	return host
 }
 
 // EncodedEnvAuth returns an encoded auth config for the given registry
