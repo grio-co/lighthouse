@@ -118,8 +118,13 @@ a new process for every run.
   a way back, run it separately with `--include` and `--guest-snapshots=false`.
 - **A snapshot that was left behind blocks updates.** If Lighthouse is killed
   during an update, the snapshot `lighthouse-<date>-<time>` stays. Lighthouse
-  won't touch that guest until you roll back to it (`pct rollback`) or delete it
-  (`pct delsnapshot`).
+  won't touch that guest until you deal with it. To go back, run `pct rollback`,
+  then `pct start`, as the guest is stopped afterwards. In both cases, delete the
+  snapshot with `pct delsnapshot`.
+- **Give Lighthouse time to stop.** When it is stopped during an update, it rolls
+  that guest back first, which can take minutes. The systemd service allows for
+  that. Docker kills a container after ten seconds, so set
+  `stop_grace_period: 15m` in Compose, or `--stop-timeout 900` with `docker run`.
 - **Hosts are not rolled back.** The same check runs after an upgrade of the
   host or Proxmox node, but a problem is only reported. Packages are never
   downgraded.

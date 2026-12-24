@@ -270,9 +270,23 @@ func (b *Backend) Upgrade(ctx context.Context, r execx.Runner) error {
 	}
 	if !res.OK() {
 		return fmt.Errorf("pkgmgr/%s: upgrading: exit %d: %s",
-			b.Name, res.Code, truncate(res.Err(), 400))
+			b.Name, res.Code, lastLines(res.Err(), 300))
 	}
 	return nil
+}
+
+// lastLines keeps the last whole lines of s that fit in n bytes. Package
+// managers say what went wrong at the end, after any number of warnings.
+func lastLines(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.ToValidUTF8(s, "")
 }
 
 func truncate(s string, n int) string {

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/grio-co/lighthouse/v2/pkg/execx"
+	"github.com/grio-co/lighthouse/v2/pkg/pkgmgr"
 	"github.com/grio-co/lighthouse/v2/pkg/proxmox"
 	"github.com/grio-co/lighthouse/v2/pkg/update"
 )
@@ -26,6 +27,8 @@ func TestGuestUpdateIsRolledBackOnceOnly(t *testing.T) {
 			return execx.Result{Stdout: `[{"name":"current"}]`}, nil
 		case strings.Contains(line, "command -v apt-get"):
 			return execx.Result{Stdout: "apt\n"}, nil
+		case strings.Contains(line, "reboot-required"):
+			return execx.Result{Stdout: "yes\n"}, nil
 		case strings.Contains(line, "apt-get -s"):
 			return execx.Result{Stdout: "Inst openssl [1.0] (" + candidate + " Debian [amd64])\n"}, nil
 		case strings.Contains(line, "apt-get -y"):
@@ -49,6 +52,7 @@ func TestGuestUpdateIsRolledBackOnceOnly(t *testing.T) {
 	assert.Equal(t, update.RolledBack, first.Outcome, first.Detail)
 	assert.Equal(t, 1, upgrades)
 	assert.Equal(t, 1, rollbacks)
+	assert.NotEqual(t, pkgmgr.Yes, first.Reboot, "the rollback restarted the guest")
 
 	second := engine.Run(context.Background()).Results[0]
 	assert.Equal(t, update.Outdated, second.Outcome)

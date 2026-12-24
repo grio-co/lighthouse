@@ -306,7 +306,8 @@ func (e *Engine) one(ctx context.Context, p Provider, t Target) Result {
 		if len(applied.Packages) == 0 {
 			applied.Packages = res.Packages
 		}
-		if applied.Reboot == pkgmgr.Unknown {
+		// Not after a rollback: that restarts the guest.
+		if applied.Reboot == pkgmgr.Unknown && applied.Outcome != RolledBack {
 			applied.Reboot = res.Reboot
 		}
 		if applied.Outcome == RolledBack {

@@ -39,10 +39,14 @@ func printAgentReport(rep update.Report, applied bool) {
 	// forty rows up.
 	if pending := rep.RebootPending(); len(pending) > 0 {
 		fmt.Println("\nReboot required (not performed):")
+		host := false
 		for _, r := range pending {
 			fmt.Printf("  - %s\n", targetLabel(r))
+			host = host || r.Target.Runtime == "host"
 		}
-		fmt.Println("  On a Proxmox node this takes every guest down; migrate or stop them first.")
+		if host {
+			fmt.Println("  On a Proxmox node this takes every guest down; migrate or stop them first.")
+		}
 	}
 
 	if !applied {
