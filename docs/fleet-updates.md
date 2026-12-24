@@ -1,5 +1,7 @@
 # Fleet updates
 
+To set it up, start with [Proxmox and packages](proxmox.md).
+
 Lighthouse began as a Docker image updater, where "update" meant one thing:
 pull a newer image and replace the container. A homelab needs at least four,
 and they share almost nothing:

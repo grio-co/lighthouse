@@ -1,0 +1,42 @@
+version: 2
+
+project_name: lighthouse
+
+builds:
+  - main: ./main.go
+    binary: lighthouse
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/grio-co/lighthouse/v2/internal/meta.Version=v{{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux, windows]
+    goarch: [amd64, "386", arm, arm64]
+    goarm: ["6", "7"]
+    ignore:
+      - goos: windows
+        goarch: arm
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE.md
+      - NOTICE.md
+      - deploy/lxc/* # the installer, see docs/proxmox.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+# The images are built by .github/workflows/images.yml.
+release:
+  draft: true
+  prerelease: auto

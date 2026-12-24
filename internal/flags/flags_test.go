@@ -334,7 +334,9 @@ func TestFlagsArePrecentInDocumentation(t *testing.T) {
 
 	for _, key := range viper.AllKeys() {
 		envKey := strings.ToUpper(key)
-		if !strings.Contains(allDocs, envKey) {
+		// The docs use the LIGHTHOUSE_ names.
+		documented := strings.Replace(envKey, "WATCHTOWER_", "LIGHTHOUSE_", 1)
+		if !strings.Contains(allDocs, documented) {
 			if _, found := ignoredEnvs[envKey]; !found {
 				t.Logf("Docs does not mention environment variable %q", envKey)
 				t.Fail()

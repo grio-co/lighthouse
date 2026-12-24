@@ -18,7 +18,7 @@
 #   docker push docker.io/<you>/lighthouse-agent:0.1.0
 #
 # Then on the node, see deploy/oci/README.md.
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 ARG VERSION=oci
 
@@ -30,7 +30,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -a \
     -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
     -o /out/lighthouse .
 
-FROM alpine:3.20
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates openssh-client tzdata tini
 

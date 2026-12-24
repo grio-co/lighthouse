@@ -1,6 +1,6 @@
 # Lighthouse agent image: the multi-provider updater.
 #
-# Why this is not the scratch image in dockerfiles/Dockerfile:
+# Why this is not the scratch image in ../Dockerfile:
 #
 # The agent reaches Proxmox nodes over ssh, because pct and pvesh exist only on
 # the node and cannot be installed anywhere else. That needs an ssh client, and
@@ -15,7 +15,7 @@
 # Build:  docker build -f dockerfiles/Dockerfile.agent -t lighthouse-agent .
 # Run:    see deploy/docker/compose.agent.yml
 
-FROM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
 ARG VERSION=agent
 
@@ -26,11 +26,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -a \
-    -ldflags "-extldflags '-static' -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
+# Compile on the build machine for the target: far faster than emulating it.
+ARG TARGETOS TARGETARCH TARGETVARIANT
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
+    go build -trimpath \
+    -ldflags "-s -w -X github.com/grio-co/lighthouse/v2/internal/meta.Version=${VERSION}" \
     -o /out/lighthouse .
 
-FROM alpine:3.20
+FROM alpine:3.25
 
 # openssh-client: node access. ca-certificates: registry TLS. tzdata: cron
 # schedules are interpreted in the container's zone, so a wrong one runs the

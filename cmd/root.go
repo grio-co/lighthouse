@@ -65,9 +65,10 @@ func NewRootCommand() *cobra.Command {
 	Lighthouse is a maintained fork of containrrr/watchtower.
 	More information available at https://github.com/grio-co/lighthouse/.
 	`,
-		Run:    Run,
-		PreRun: PreRun,
-		Args:   cobra.ArbitraryArgs,
+		Version: meta.Version,
+		Run:     Run,
+		PreRun:  PreRun,
+		Args:    cobra.ArbitraryArgs,
 	}
 }
 
@@ -223,8 +224,11 @@ func Run(c *cobra.Command, names []string) {
 	if runOnce {
 		recoverInterrupted()
 		writeStartupMessage(c, time.Time{}, filterDesc)
-		runUpdatesWithNotifications(filter, store.TriggerStartup)
+		metric := runUpdatesWithNotifications(filter, store.TriggerStartup)
 		notifier.Close()
+		if metric == nil {
+			os.Exit(1)
+		}
 		os.Exit(0)
 		return
 	}
@@ -451,6 +455,8 @@ func runUpgradesOnSchedule(c *cobra.Command, filter t.Filter, filtering string, 
 	return nil
 }
 
+// runUpdatesWithNotifications runs one check. It returns nil if there is no
+// result, because the containers couldn't be listed.
 func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metric {
 	notifier.StartNotification()
 	// Behavior toggles come from the runtime settings store (web-console editable),
@@ -490,6 +496,9 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 		sessionStore.Record(result, start, time.Since(start), trigger)
 	}
 	notifier.SendNotification(result)
+	if result == nil {
+		return nil
+	}
 	metricResults := metrics.NewMetric(result)
 	notifications.LocalLog.WithFields(log.Fields{
 		"Scanned": metricResults.Scanned,

@@ -5,7 +5,7 @@ labels: ["Priority: Medium, Status: Available, Type: Bug"]
 body:
   - type: markdown
     attributes:
-      value: Before submitting your issue, please make sure you're using the grioghar/lighthouse:latest image. If not, switch to this image prior to posting your report. Other forks, or the old `v2tec` image are **not** supported.
+      value: Please check that the problem is still there in the latest version of `ghcr.io/grio-co/lighthouse`. Problems with other Watchtower forks belong in their own repositories.
 
   - type: textarea
     id: description
