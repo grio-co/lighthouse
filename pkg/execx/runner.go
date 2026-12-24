@@ -93,6 +93,29 @@ func Output(ctx context.Context, r Runner, name string, args ...string) (string,
 	return res.Stdout, nil
 }
 
+// maxOutput is how much output of one command is kept. A guest decides itself
+// what it prints, and must not be able to use up Lighthouse's memory.
+var maxOutput = 32 << 20
+
+// limitedBuffer keeps the first maxOutput bytes and drops the rest. It doesn't
+// refuse them, because that could kill an upgrade halfway.
+type limitedBuffer struct {
+	// Not embedded: its ReadFrom would let io.Copy bypass Write.
+	buf      bytes.Buffer
+	exceeded bool
+}
+
+func (b *limitedBuffer) String() string { return b.buf.String() }
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if room := maxOutput - b.buf.Len(); len(p) > room {
+		b.exceeded = true
+		b.buf.Write(p[:room])
+		return len(p), nil
+	}
+	return b.buf.Write(p)
+}
+
 // Local runs commands on the machine Lighthouse itself is running on.
 type Local struct {
 	// Timeout bounds a single command. Zero means DefaultTimeout.
@@ -106,12 +129,16 @@ func (l Local) Run(ctx context.Context, name string, args ...string) (Result, er
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
-	var out, errb bytes.Buffer
+	var out, errb limitedBuffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
 
 	err := cmd.Run()
 	res := Result{Stdout: out.String(), Stderr: errb.String()}
+
+	if out.exceeded || errb.exceeded {
+		return res, fmt.Errorf("%s: more than %d MiB of output", name, maxOutput>>20)
+	}
 
 	var ee *exec.ExitError
 	switch {
