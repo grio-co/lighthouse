@@ -42,6 +42,10 @@ on the lifecycle hooks that are already in your labels.
 
 - The token is the only protection. Use a long random one: `openssl rand -hex 32`.
 - Without `--tls-cert` and `--tls-key`, the token travels unencrypted.
+- Give the console a hostname of its own. Browsers share cookies between all ports of a host, so another
+  service on the same name receives the sign-in cookie.
+- Signing out removes the cookie from that browser. A copy of it stays valid for up to 12 hours. To end
+  every session, change the token, or restart Lighthouse if you didn't set `--session-secret`.
 - By default it listens on every address. Publish the port on one address only, such as
   `127.0.0.1:8080:8080`, and don't expose it to the internet.
 - The sign-in page limits attempts per address. Requests with a token in the `Authorization` header are
@@ -56,11 +60,15 @@ label on it, unless you set the same one yourself.
   runs code anyway. They are off by default.
 - `lighthouse.probe` makes Lighthouse send a request to the address in the label, also inside your
   network. It only looks at the status of the answer and passes nothing on.
+- An image can claim to be Lighthouse with the label `lighthouse=true`. When Lighthouse starts and finds
+  several such containers, it stops and removes all but the newest, which can be itself. To prevent that,
+  set `lighthouse=false` on containers whose image you don't trust, or give Lighthouse a
+  [scope](running-multiple-instances.md).
 
 ### Someone gets hold of a secret
 
-- Registry credentials in `REPO_USER` and `REPO_PASS` **are offered to every registry** you pull from. Use
-  a [`config.json`](private-registries.md) instead, which has credentials per registry.
+- Registry credentials in `REPO_USER` and `REPO_PASS` go to one registry only: Docker Hub, or the one in
+  `REPO_HOST`. A [`config.json`](private-registries.md) keeps them out of the environment.
 - `--trace` writes credentials to the log.
 - Environment variables can be read by anyone who can inspect the container. The settings under
   [secrets](arguments.md#secretsfiles) can be read from a file.

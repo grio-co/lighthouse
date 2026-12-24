@@ -11,7 +11,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><img src="/static/logo.png" class="logo" alt=""><span>Lighthouse</span></div>
-    <form method="post" action="/logout"><button class="btn ghost" type="submit">Log out</button></form>
+    <form method="post" action="/logout" onsubmit="return lh.logout(event)"><button class="btn ghost" type="submit">Log out</button></form>
   </header>
   <main>{{template "content" .}}</main>
   <script src="/static/app.js" defer></script>

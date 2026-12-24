@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"sort"
@@ -819,6 +820,12 @@ func (client dockerClient) RemoveImageByID(id t.ImageID) error {
 	return err
 }
 
+// maxHookOutput is how much of a command's output is kept.
+const maxHookOutput = 1 << 20
+
+// hookTimeoutUnit is shortened in tests.
+var hookTimeoutUnit = time.Minute
+
 func (client dockerClient) ExecuteCommand(containerID t.ContainerID, command string, timeout int) (SkipUpdate bool, err error) {
 	bg := context.Background()
 	clog := log.WithField("containerID", containerID)
@@ -841,13 +848,31 @@ func (client dockerClient) ExecuteCommand(containerID t.ContainerID, command str
 	}
 	defer response.Close()
 
-	var output string
-	var writer bytes.Buffer
-	if written, err := writer.ReadFrom(response.Reader); err != nil {
-		clog.Error(err)
-	} else if written > 0 {
-		output = strings.TrimSpace(writer.String())
+	// The timeout has to end the reading too, or a command that never ends would
+	// hold up every update. The engine can't stop the command itself.
+	timedOut := make(chan struct{})
+	if timeout > 0 {
+		timer := time.AfterFunc(time.Duration(timeout)*hookTimeoutUnit, func() {
+			close(timedOut)
+			response.Close()
+		})
+		defer timer.Stop()
 	}
+
+	var writer bytes.Buffer
+	_, err = io.CopyN(&writer, response.Reader, maxHookOutput)
+	if err == nil {
+		_, err = io.Copy(io.Discard, response.Reader)
+	}
+	select {
+	case <-timedOut:
+		return true, fmt.Errorf("the command was still running after %d minute(s)", timeout)
+	default:
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		clog.Error(err)
+	}
+	output := strings.TrimSpace(writer.String())
 
 	// Inspect the exec to get the exit code and print a message if the
 	// exit code is not success.

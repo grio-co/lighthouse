@@ -25,6 +25,8 @@ const ContentDigestHeader = "Docker-Content-Digest"
 // connections) is reused across every container checked in a scan instead of
 // being thrown away after a single request.
 var digestClient = &http.Client{
+	// A registry that never answers must not hold up every other update.
+	Timeout: 60 * time.Second,
 	Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{

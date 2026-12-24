@@ -76,7 +76,7 @@ human to schedule, because on a hypervisor that means every guest going down.`,
 	f.String("ssh-key", "", "ssh key file; empty uses your ssh config and agent")
 	f.String("storage", "local", "storage holding OCI templates")
 	f.String("template-dir", "/var/lib/vz/template/cache", "where oci-registry-pull writes")
-	f.String("registry-auth", "", "base64 registry credentials for private images")
+	f.String("registry-auth", "", "credentials for private images, as REGISTRY=BASE64 with the base64 of user:password")
 	f.Duration("timeout", execx.DefaultTimeout, "per-command timeout for checks")
 	f.Duration("apply-timeout", execx.DefaultApplyTimeout,
 		"per-command timeout for installs and upgrades, which take far longer than checks")
@@ -206,7 +206,11 @@ func buildRegistry(ctx context.Context, cmd *cobra.Command, names []string, env 
 
 		storage, _ := f.GetString("storage")
 		tmplDir, _ := f.GetString("template-dir")
-		regAuth, _ := f.GetString("registry-auth")
+		regAuthText, _ := f.GetString("registry-auth")
+		regAuth, err := parseRegistryAuth(regAuthText)
+		if err != nil {
+			return nil, err
+		}
 		pull, _ := f.GetBool("pull-oci")
 		goos, goarch := nodePlatform(ctx, client)
 		reg.Add(&ociguest.Provider{

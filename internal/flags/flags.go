@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -580,6 +581,7 @@ func GetSecretsFromFiles(rootCmd *cobra.Command) {
 		"notification-gotify-token",
 		"notification-url",
 		"http-api-token",
+		"session-secret",
 	}
 	for _, secret := range secrets {
 		if err := getSecretFromFile(flags, secret); err != nil {
@@ -626,8 +628,26 @@ func getSecretFromFile(flags *pflag.FlagSet, secret string) error {
 		}
 		return flags.Set(secret, strings.TrimSpace(string(content)))
 	}
+	if isMissingFile(value) {
+		return fmt.Errorf("the file %s does not exist", value)
+	}
 
 	return nil
+}
+
+// isMissingFile reports whether a secret was meant to be read from a file that
+// isn't there. Its path would become the secret, and paths are easy to guess.
+// A secret can start with a slash itself, so the folder has to exist.
+func isMissingFile(value string) bool {
+	if !filepath.IsAbs(value) || isFile(value) {
+		return false
+	}
+	dir := filepath.Dir(value)
+	if strings.HasPrefix(value, "/run/secrets/") {
+		return true
+	}
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir() && dir != filepath.Dir(dir)
 }
 
 func isFile(s string) bool {

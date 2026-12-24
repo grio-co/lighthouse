@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	ref "github.com/distribution/reference"
 	"github.com/grio-co/lighthouse/v2/pkg/registry/helpers"
@@ -17,6 +18,13 @@ import (
 
 // ChallengeHeader is the HTTP Header containing challenge instructions
 const ChallengeHeader = "WWW-Authenticate"
+
+// client is used for every request to a registry. A registry that never answers
+// must not hold up the updates of everything else.
+var client = &http.Client{Timeout: 30 * time.Second}
+
+// maxTokenResponse is far more than a token needs.
+const maxTokenResponse = 1 << 20
 
 // GetToken fetches a token for the registry hosting the provided image
 func GetToken(container types.Container, registryAuth string) (string, error) {
@@ -33,7 +41,6 @@ func GetToken(container types.Container, registryAuth string) (string, error) {
 		return "", err
 	}
 
-	client := &http.Client{}
 	var res *http.Response
 	if res, err = client.Do(req); err != nil {
 		return "", err
@@ -74,7 +81,6 @@ func GetChallengeRequest(URL url.URL) (*http.Request, error) {
 
 // GetBearerHeader tries to fetch a bearer token from the registry based on the challenge instructions
 func GetBearerHeader(challenge string, imageRef ref.Named, registryAuth string) (string, error) {
-	client := http.Client{}
 	authURL, err := GetAuthURL(challenge, imageRef)
 
 	if err != nil {
@@ -90,6 +96,9 @@ func GetBearerHeader(challenge string, imageRef ref.Named, registryAuth string) 
 		logrus.Debug("Credentials found.")
 		// CREDENTIAL: Uncomment to log registry credentials
 		// logrus.Tracef("Credentials: %v", registryAuth)
+		if authURL.Scheme != "https" {
+			return "", fmt.Errorf("not sending credentials to %s, because it doesn't use https", authURL.Host)
+		}
 		r.Header.Add("Authorization", fmt.Sprintf("Basic %s", registryAuth))
 	} else {
 		logrus.Debug("No credentials found.")
@@ -101,7 +110,7 @@ func GetBearerHeader(challenge string, imageRef ref.Named, registryAuth string) 
 	}
 	defer authResponse.Body.Close()
 
-	body, err := io.ReadAll(authResponse.Body)
+	body, err := io.ReadAll(io.LimitReader(authResponse.Body, maxTokenResponse))
 	if err != nil {
 		return "", err
 	}
@@ -138,7 +147,10 @@ func GetAuthURL(challenge string, imageRef ref.Named) (*url.URL, error) {
 		return nil, fmt.Errorf("challenge header did not include all values needed to construct an auth url")
 	}
 
-	authURL, _ := url.Parse(values["realm"])
+	authURL, err := url.Parse(values["realm"])
+	if err != nil {
+		return nil, fmt.Errorf("challenge header has an invalid realm: %w", err)
+	}
 	q := authURL.Query()
 	q.Add("service", values["service"])
 

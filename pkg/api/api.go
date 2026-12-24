@@ -2,8 +2,10 @@ package api
 
 import (
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/grio-co/lighthouse/v2/pkg/api/auth"
@@ -32,6 +34,34 @@ type API struct {
 // TLSEnabled reports whether both a TLS certificate and key are configured.
 func (api *API) TLSEnabled() bool {
 	return api.TLSCert != "" && api.TLSKey != ""
+}
+
+// checkTLS refuses half a TLS configuration. Serving without TLS instead would
+// send the token unencrypted while the user believes it is protected.
+func (api *API) checkTLS() error {
+	if (api.TLSCert == "") != (api.TLSKey == "") {
+		return errors.New("only one of --tls-cert and --tls-key is set; TLS needs both")
+	}
+	return nil
+}
+
+// securityHeaders keeps other sites from framing the console, and pages from
+// loading anything that isn't part of Lighthouse.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		// The buttons use inline handlers, and htmx adds an inline style.
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "+
+			"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "+
+			"form-action 'self'; frame-ancestors 'none'")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // New is a factory function creating a new API instance
@@ -106,6 +136,10 @@ func (api *API) Start(block bool) error {
 		log.Fatal(tokenMissingMsg)
 	}
 
+	if err := api.checkTLS(); err != nil {
+		log.Fatal(err)
+	}
+
 	// When the SSE event stream is enabled, responses are long-lived, so a
 	// global WriteTimeout would cut them off. ReadHeaderTimeout still guards
 	// against slow-header (Slowloris) attacks either way.
@@ -116,7 +150,7 @@ func (api *API) Start(block bool) error {
 
 	server := &http.Server{
 		Addr:              api.Address,
-		Handler:           api.mux,
+		Handler:           securityHeaders(api.mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      writeTimeout,
