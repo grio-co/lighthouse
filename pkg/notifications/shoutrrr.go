@@ -4,6 +4,7 @@ import (
 	"bytes"
 	stdlog "log"
 	"os"
+	"regexp"
 	"strings"
 	"text/template"
 	"time"
@@ -145,12 +146,20 @@ func sendNotifications(n *shoutrrrTypeNotifier) {
 				LocalLog.WithFields(log.Fields{
 					"service": scheme,
 					"index":   i,
-				}).WithError(err).Error("Failed to send shoutrrr notification")
+				}).WithField("error", redactURLs(err.Error())).Error("Failed to send shoutrrr notification")
 			}
 		}
 	}
 
 	n.done <- true
+}
+
+var urlPattern = regexp.MustCompile(`(https?://)(?:[^\s/"@]*@)?([^\s/"?]+)[^\s"]*`)
+
+// redactURLs leaves only the host of the addresses in an error. Many services
+// have their token in the path or the query.
+func redactURLs(message string) string {
+	return urlPattern.ReplaceAllString(message, "$1$2/...")
 }
 
 func (n *shoutrrrTypeNotifier) buildMessage(data Data) (string, error) {
