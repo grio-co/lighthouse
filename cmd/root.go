@@ -532,10 +532,13 @@ func runUpdatesWithNotifications(filter t.Filter, trigger string) *metrics.Metri
 		return nil
 	}
 	metricResults := metrics.NewMetric(result)
+	// The metric counts updates that were only found as updated, to stay
+	// compatible with Watchtower. The log says what happened.
 	notifications.LocalLog.WithFields(log.Fields{
-		"Scanned": metricResults.Scanned,
-		"Updated": metricResults.Updated,
-		"Failed":  metricResults.Failed,
+		"Scanned":   metricResults.Scanned,
+		"Updated":   len(result.Updated()),
+		"Available": len(result.Stale()),
+		"Failed":    metricResults.Failed,
 	}).Info("Session done")
 	return metricResults
 }
