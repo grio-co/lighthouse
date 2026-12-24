@@ -32,6 +32,10 @@ The following arguments are currently supported (including their corresponding e
  - `notification-msteams-hook`
  - `notification-gotify-token`
  - `http-api-token`
+ - `session-secret`
+
+If a value is clearly the path of a file, such as one under `/run/secrets/`, and that file doesn't exist,
+Lighthouse doesn't start. Otherwise the path itself would become the secret.
 
 ### Example docker-compose usage
 ```yaml
