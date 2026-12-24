@@ -13,7 +13,7 @@ feature — all while staying drop-in compatible with existing Watchtower setups
 
 ## [2.0.0] - Unreleased
 
-Lighthouse now looks after a whole Proxmox and Docker homelab, and a container update that fails is undone.
+Lighthouse now looks after a whole Proxmox and Docker homelab, and an update that breaks a container or guest is undone.
 
 ### Before you upgrade
 
@@ -32,7 +32,10 @@ All `WATCHTOWER_*` variables and `com.centurylinklabs.watchtower.*` labels keep 
 
 - **Proxmox guests, nodes and other Linux hosts.** `lighthouse agent` finds outdated packages in LXC guests, on
   the node and in containers, with apt, dnf, yum, apk, zypper or pacman. It changes nothing without `--apply`
-  and never reboots. `lighthouse proxmox` also compares guests made from OCI images with their registry.
+  and never reboots a machine. `lighthouse proxmox` also compares guests made from OCI images with their registry.
+- **LXC guests are rolled back.** Lighthouse takes a snapshot before it updates a guest, and goes back to it if the
+  update fails, a service stops working or an address given with `--probe` doesn't answer. Nodes and hosts are
+  never rolled back.
 - **`lighthouse.probe`**, a label with an HTTP or TCP address that has to answer after an update. If it
   doesn't, the previous container comes back.
 - **`--dry-run`** shows what an update would do with each container, without downloading anything.
